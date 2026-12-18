@@ -2,10 +2,11 @@ export type Player = 'X' | 'O';
 export type CellValue = Player | null;
 export type Board = CellValue[];
 
-export type GameMode = 'ai' | 'pvp' | 'lan';
+export type GameMode = 'ai' | 'pvp' | 'online';
 export type AiDifficulty = 'easy' | 'medium' | 'gm';
+export type OnlineStatusTone = 'neutral' | 'amber' | 'emerald' | 'rose';
 
-export interface LanRoomState {
+export interface OnlineRoomSnapshot {
   roomCode: string;
   opponentConnected: boolean;
   players: {

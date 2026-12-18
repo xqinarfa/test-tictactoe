@@ -297,7 +297,7 @@ function launchPoopShower(bannerText: string | null, targetCardId?: string): voi
 export function triggerEndgameFx(
   winner: Player,
   gameMode: GameMode,
-  lanRole: Player | null,
+  onlineRole: Player | null,
 ): void {
   if (winFxTriggered) return;
   winFxTriggered = true;
@@ -308,8 +308,8 @@ export function triggerEndgameFx(
     } else {
       launchPoopShower('💩 Yah Kalah! Disiram Poop!');
     }
-  } else if (gameMode === 'lan') {
-    if (winner === lanRole) {
+  } else if (gameMode === 'online') {
+    if (winner === onlineRole) {
       launchConfetti('🎉 Selamat! Kamu Menang!');
     } else {
       launchPoopShower('💩 Kalah Duel! Disiram Poop!');

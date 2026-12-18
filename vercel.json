@@ -1,5 +1,5 @@
 {
-  "framework": null,
-  "buildCommand": "node -e \"const fs=require('fs'); fs.mkdirSync('dist',{recursive:true}); fs.copyFileSync('sliding_infinite_tic_tac_toe.html','dist/index.html');\"",
+  "framework": "vite",
+  "buildCommand": "npm run build",
   "outputDirectory": "dist"
 }

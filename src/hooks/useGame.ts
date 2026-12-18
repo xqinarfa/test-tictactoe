@@ -1,0 +1,693 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  MAX_PIECES_PER_PLAYER,
+  checkWinner,
+  countPieces,
+  getPositionKey,
+  getValidSlidesForCell,
+} from '../engine/rules';
+import {
+  FirebaseRoomClient,
+  isFirebaseConfigured,
+  type FirebaseRoomCallbacks,
+} from '../network/firebaseClient';
+import type {
+  AiDifficulty,
+  Board,
+  EvalResult,
+  GameMode,
+  Move,
+  OnlineStatusTone,
+  Player,
+} from '../types/game';
+import { resetWinFx, triggerEndgameFx } from '../ui/fx';
+import { AiWorkerClient } from '../worker/aiClient';
+
+export interface AnimTrigger {
+  type: 'place' | 'slide';
+  to: number;
+  from: number | null;
+  nonce: number;
+}
+
+export interface ShakeTrigger {
+  index: number;
+  nonce: number;
+}
+
+export interface ToastState {
+  message: string;
+  nonce: number;
+}
+
+const createEmptyBoard = (): Board => Array(9).fill(null);
+
+export function useGame() {
+  const [gameMode, setGameModeState] = useState<GameMode>('ai');
+  const [aiDifficulty, setAiDifficultyState] = useState<AiDifficulty>('gm');
+  const [board, setBoard] = useState<Board>(createEmptyBoard);
+  const [currentPlayer, setCurrentPlayer] = useState<Player>('X');
+  const [scores, setScores] = useState<{ X: number; O: number }>({ X: 0, O: 0 });
+  const [gameOver, setGameOver] = useState(false);
+  const [winner, setWinner] = useState<Player | null>(null);
+  const [winningLine, setWinningLine] = useState<number[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [validMoves, setValidMoves] = useState<number[]>([]);
+  const [isAiThinking, setIsAiThinking] = useState(false);
+  const [isBreakingLoop, setIsBreakingLoop] = useState(false);
+  const [evalResult, setEvalResult] = useState<EvalResult>({
+    winner: null,
+    scoreForX: 0,
+  });
+
+  // Animasi & feedback
+  const [animTrigger, setAnimTrigger] = useState<AnimTrigger | null>(null);
+  const [shakeTrigger, setShakeTrigger] = useState<ShakeTrigger | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  // State Multiplayer Online (Firebase Realtime Database)
+  const [onlineRoomCode, setOnlineRoomCode] = useState<string | null>(null);
+  const [onlineRole, setOnlineRole] = useState<Player | null>(null);
+  const [onlineOpponentConnected, setOnlineOpponentConnected] = useState(false);
+  const [onlineStatusLabel, setOnlineStatusLabel] = useState(
+    isFirebaseConfigured ? 'Siap' : 'Config Belum Diisi',
+  );
+  const [onlineStatusTone, setOnlineStatusTone] = useState<OnlineStatusTone>(
+    isFirebaseConfigured ? 'neutral' : 'amber',
+  );
+
+  // Refs untuk nilai yang dibaca callback async & worker
+  const aiClientRef = useRef<AiWorkerClient | null>(null);
+  const firebaseClientRef = useRef<FirebaseRoomClient | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const runAiTurnRef = useRef<
+    | ((
+        currentBoard: Board,
+        difficulty: AiDifficulty,
+        currentScores: { X: number; O: number },
+      ) => Promise<void>)
+    | null
+  >(null);
+  const gameGenRef = useRef(0);
+  const evalGenRef = useRef(0);
+  const nonceRef = useRef(0);
+
+  // Pelacakan Anti-Repetition & Anti-Undo untuk GM Mode
+  const positionCountsRef = useRef(new Map<string, number>());
+  const lastGmMoveRef = useRef<Move | null>(null);
+  const gmMoveHistoryRef = useRef<string[]>([]);
+  const lastPlayerMoveRef = useRef<{ from: number; to: number } | null>(null);
+  const playerJustUndidRef = useRef(false);
+
+  const showToast = useCallback((message: string) => {
+    const nonce = ++nonceRef.current;
+    setToast({ message, nonce });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToast((prev) => (prev?.nonce === nonce ? null : prev));
+    }, 2800);
+  }, []);
+
+  const hideToast = useCallback(() => {
+    setToast(null);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerShake = useCallback((index: number) => {
+    const nonce = ++nonceRef.current;
+    setShakeTrigger({ index, nonce });
+    if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+    shakeTimerRef.current = setTimeout(() => {
+      setShakeTrigger((prev) => (prev?.nonce === nonce ? null : prev));
+    }, 380);
+  }, []);
+
+  const requestEvaluation = useCallback(
+    async (nextBoard: Board, nextPlayer: Player) => {
+      const client = aiClientRef.current;
+      if (!client) return;
+      const token = ++evalGenRef.current;
+      try {
+        const result = await client.evaluatePosition([...nextBoard], nextPlayer);
+        if (token !== evalGenRef.current) return;
+        setEvalResult(result);
+      } catch (err) {
+        console.error('Error evaluasi posisi:', err);
+      }
+    },
+    [],
+  );
+
+  // Inisialisasi & cleanup worker + firebase client
+  useEffect(() => {
+    const workerClient = new AiWorkerClient();
+    const firebaseClient = new FirebaseRoomClient();
+    aiClientRef.current = workerClient;
+    firebaseClientRef.current = firebaseClient;
+
+    void requestEvaluation(createEmptyBoard(), 'X');
+
+    return () => {
+      workerClient.terminate();
+      firebaseClient.dispose();
+      aiClientRef.current = null;
+      firebaseClientRef.current = null;
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+    };
+  }, [requestEvaluation]);
+
+  // Efek menang / kalah (confetti & poop shower)
+  useEffect(() => {
+    if (gameOver && winner) {
+      triggerEndgameFx(winner, gameMode, onlineRole);
+    }
+  }, [gameOver, winner, gameMode, onlineRole]);
+
+  const resetLocalState = useCallback(
+    (options?: { keepScores?: boolean; pushOnline?: boolean }) => {
+      const keepScores = options?.keepScores ?? true;
+      gameGenRef.current++;
+      const empty = createEmptyBoard();
+
+      setBoard(empty);
+      setSelectedIndex(null);
+      setValidMoves([]);
+      setWinningLine([]);
+      setWinner(null);
+      setGameOver(false);
+      setIsAiThinking(false);
+      setIsBreakingLoop(false);
+      setCurrentPlayer('X');
+      setAnimTrigger(null);
+      setShakeTrigger(null);
+
+      if (!keepScores) {
+        setScores({ X: 0, O: 0 });
+      }
+
+      positionCountsRef.current.clear();
+      lastGmMoveRef.current = null;
+      gmMoveHistoryRef.current = [];
+      lastPlayerMoveRef.current = null;
+      playerJustUndidRef.current = false;
+
+      resetWinFx();
+      hideToast();
+      void aiClientRef.current?.resetTable();
+      void requestEvaluation(empty, 'X');
+
+      if (options?.pushOnline) {
+        void firebaseClientRef.current?.pushGameState({
+          board: empty,
+          currentPlayer: 'X',
+          scores: keepScores ? scores : { X: 0, O: 0 },
+          gameOver: false,
+          winningLine: [],
+          lastPlacedOrMovedIndex: null,
+          onError: showToast,
+        });
+      }
+    },
+    [hideToast, requestEvaluation, scores, showToast],
+  );
+
+  const finalizeTurn = useCallback(
+    (
+      nextBoard: Board,
+      movingPlayer: Player,
+      movedIndex: number,
+      mode: GameMode,
+      difficulty: AiDifficulty,
+      currentScores: { X: number; O: number },
+    ) => {
+      const winLine = checkWinner(movingPlayer, nextBoard);
+      if (winLine) {
+        const nextScores = {
+          ...currentScores,
+          [movingPlayer]: currentScores[movingPlayer] + 1,
+        };
+        setBoard(nextBoard);
+        setWinningLine(winLine);
+        setWinner(movingPlayer);
+        setGameOver(true);
+        setScores(nextScores);
+        setIsAiThinking(false);
+        setSelectedIndex(null);
+        setValidMoves([]);
+
+        if (mode === 'online') {
+          void firebaseClientRef.current?.pushGameState({
+            board: nextBoard,
+            currentPlayer: movingPlayer,
+            scores: nextScores,
+            gameOver: true,
+            winningLine: [...winLine],
+            lastPlacedOrMovedIndex: movedIndex,
+            onError: showToast,
+          });
+        }
+        void requestEvaluation(nextBoard, movingPlayer);
+        return;
+      }
+
+      const nextPlayer: Player = movingPlayer === 'X' ? 'O' : 'X';
+      setBoard(nextBoard);
+      setCurrentPlayer(nextPlayer);
+      setSelectedIndex(null);
+      setValidMoves([]);
+
+      if (mode === 'online') {
+        void firebaseClientRef.current?.pushGameState({
+          board: nextBoard,
+          currentPlayer: nextPlayer,
+          scores: currentScores,
+          gameOver: false,
+          winningLine: [],
+          lastPlacedOrMovedIndex: movedIndex,
+          onError: showToast,
+        });
+      }
+
+      const key = getPositionKey(nextBoard, nextPlayer);
+      positionCountsRef.current.set(
+        key,
+        (positionCountsRef.current.get(key) ?? 0) + 1,
+      );
+
+      if (nextPlayer === 'O') {
+        setIsBreakingLoop(false);
+      }
+
+      void requestEvaluation(nextBoard, nextPlayer);
+
+      if (mode === 'ai' && nextPlayer === 'O') {
+        void runAiTurnRef.current?.(nextBoard, difficulty, currentScores);
+      }
+    },
+    [requestEvaluation, showToast],
+  );
+
+  const runAiTurn = useCallback(
+    async (
+      currentBoard: Board,
+      difficulty: AiDifficulty,
+      currentScores: { X: number; O: number },
+    ) => {
+      const client = aiClientRef.current;
+      if (!client) return;
+
+      const token = gameGenRef.current;
+      setIsAiThinking(true);
+      const minDelayMs = difficulty === 'gm' ? 280 : 220;
+      const startedAt = performance.now();
+
+      try {
+        const decision = await client.computeMove({
+          board: [...currentBoard],
+          difficulty,
+          positionCounts: Array.from(positionCountsRef.current.entries()),
+          lastGmMove: lastGmMoveRef.current,
+          gmMoveHistory: [...gmMoveHistoryRef.current],
+          playerJustUndid: playerJustUndidRef.current,
+        });
+
+        const elapsed = performance.now() - startedAt;
+        if (elapsed < minDelayMs) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, minDelayMs - elapsed),
+          );
+        }
+
+        if (token !== gameGenRef.current) return;
+        setIsAiThinking(false);
+
+        if (!decision.move) {
+          if (decision.toastMessage) showToast(decision.toastMessage);
+          setCurrentPlayer('X');
+          return;
+        }
+
+        if (decision.isBreakingLoop) setIsBreakingLoop(true);
+        if (decision.toastMessage) showToast(decision.toastMessage);
+
+        if (difficulty === 'gm') {
+          lastGmMoveRef.current = decision.move;
+          if (decision.move.type === 'slide' && decision.moveSig) {
+            gmMoveHistoryRef.current.push(decision.moveSig);
+            if (gmMoveHistoryRef.current.length > 4) {
+              gmMoveHistoryRef.current.shift();
+            }
+          }
+        }
+
+        const nextBoard = [...currentBoard];
+        if (decision.move.type === 'place') {
+          nextBoard[decision.move.to] = 'O';
+          setAnimTrigger({
+            type: 'place',
+            to: decision.move.to,
+            from: null,
+            nonce: ++nonceRef.current,
+          });
+          finalizeTurn(
+            nextBoard,
+            'O',
+            decision.move.to,
+            'ai',
+            difficulty,
+            currentScores,
+          );
+        } else {
+          nextBoard[decision.move.from] = null;
+          nextBoard[decision.move.to] = 'O';
+          setAnimTrigger({
+            type: 'slide',
+            to: decision.move.to,
+            from: decision.move.from,
+            nonce: ++nonceRef.current,
+          });
+          finalizeTurn(
+            nextBoard,
+            'O',
+            decision.move.to,
+            'ai',
+            difficulty,
+            currentScores,
+          );
+        }
+      } catch (err) {
+        console.error('Error saat AI berpikir:', err);
+        if (token === gameGenRef.current) {
+          setIsAiThinking(false);
+        }
+      }
+    },
+    [finalizeTurn, showToast],
+  );
+
+  useEffect(() => {
+    runAiTurnRef.current = runAiTurn;
+  }, [runAiTurn]);
+
+  const handleCellClick = useCallback(
+    (index: number) => {
+      if (gameOver || isAiThinking) return;
+      if (gameMode === 'ai' && currentPlayer === 'O') return;
+
+      if (gameMode === 'online') {
+        if (!onlineRoomCode) {
+          showToast('Buat atau gabung room terlebih dahulu.');
+          return;
+        }
+        if (!onlineOpponentConnected) {
+          showToast('Menunggu lawan bergabung ke room...');
+          return;
+        }
+        if (currentPlayer !== onlineRole) {
+          showToast(`Sekarang giliran lawan (${currentPlayer}).`);
+          return;
+        }
+      }
+
+      const pieceCount = countPieces(currentPlayer, board);
+
+      // Fase 1: Penempatan bidak baru (< 3 bidak)
+      if (pieceCount < MAX_PIECES_PER_PLAYER) {
+        if (board[index] !== null) {
+          triggerShake(index);
+          showToast('Kotak sudah terisi! Pilih kotak kosong.');
+          return;
+        }
+
+        if (currentPlayer === 'X') {
+          playerJustUndidRef.current = false;
+        }
+
+        const nextBoard = [...board];
+        nextBoard[index] = currentPlayer;
+        setAnimTrigger({
+          type: 'place',
+          to: index,
+          from: null,
+          nonce: ++nonceRef.current,
+        });
+        finalizeTurn(
+          nextBoard,
+          currentPlayer,
+          index,
+          gameMode,
+          aiDifficulty,
+          scores,
+        );
+        return;
+      }
+
+      // Fase 2: Geser bidak (sudah memiliki 3 bidak)
+      if (board[index] === currentPlayer) {
+        if (selectedIndex === index) {
+          setSelectedIndex(null);
+          setValidMoves([]);
+          return;
+        }
+
+        const moves = getValidSlidesForCell(index, board);
+        if (moves.length === 0) {
+          triggerShake(index);
+          showToast('Bidak ini terblokir! Tidak bisa melompati bidak lain.');
+          return;
+        }
+
+        setSelectedIndex(index);
+        setValidMoves(moves);
+        return;
+      }
+
+      if (selectedIndex !== null) {
+        if (validMoves.includes(index)) {
+          if (currentPlayer === 'X') {
+            playerJustUndidRef.current = Boolean(
+              lastPlayerMoveRef.current &&
+                lastPlayerMoveRef.current.from === index &&
+                lastPlayerMoveRef.current.to === selectedIndex,
+            );
+            lastPlayerMoveRef.current = { from: selectedIndex, to: index };
+          }
+
+          const nextBoard = [...board];
+          nextBoard[selectedIndex] = null;
+          nextBoard[index] = currentPlayer;
+          setAnimTrigger({
+            type: 'slide',
+            to: index,
+            from: selectedIndex,
+            nonce: ++nonceRef.current,
+          });
+          finalizeTurn(
+            nextBoard,
+            currentPlayer,
+            index,
+            gameMode,
+            aiDifficulty,
+            scores,
+          );
+        } else if (board[index] === null) {
+          triggerShake(index);
+          showToast(
+            'Jalur terhalang atau tidak lurus/diagonal! Tidak bisa melompati bidak lain.',
+          );
+        } else {
+          triggerShake(index);
+          showToast('Tidak bisa melompati atau menimpa bidak lawan!');
+        }
+      } else {
+        showToast('Pilih salah satu bidakmu terlebih dahulu untuk digeser.');
+      }
+    },
+    [
+      aiDifficulty,
+      board,
+      currentPlayer,
+      finalizeTurn,
+      gameMode,
+      gameOver,
+      isAiThinking,
+      onlineOpponentConnected,
+      onlineRole,
+      onlineRoomCode,
+      scores,
+      selectedIndex,
+      showToast,
+      triggerShake,
+      validMoves,
+    ],
+  );
+
+  const resetOnlineUiState = useCallback(() => {
+    setOnlineRoomCode(null);
+    setOnlineRole(null);
+    setOnlineOpponentConnected(false);
+    setOnlineStatusLabel(isFirebaseConfigured ? 'Siap' : 'Config Belum Diisi');
+    setOnlineStatusTone(isFirebaseConfigured ? 'neutral' : 'amber');
+  }, []);
+
+  const buildFirebaseCallbacks = useCallback(
+    (): FirebaseRoomCallbacks => ({
+      onStatusChange: (label, tone) => {
+        setOnlineStatusLabel(label);
+        setOnlineStatusTone(tone);
+      },
+      onOpponentJoined: (message) => {
+        showToast(message);
+      },
+      onOpponentLeft: () => {
+        showToast('Koneksi lawan terputus.');
+      },
+      onRoomClosed: (code) => {
+        showToast(`Room ${code} telah ditutup.`);
+        void firebaseClientRef.current?.leaveRoom();
+        resetOnlineUiState();
+        resetLocalState({ keepScores: false });
+      },
+      onToast: showToast,
+      onRoomUpdate: (snapshot) => {
+        setOnlineRoomCode(snapshot.roomCode);
+        setOnlineOpponentConnected(snapshot.opponentConnected);
+        setBoard(snapshot.board);
+        setCurrentPlayer(snapshot.currentPlayer);
+        setScores(snapshot.scores);
+        setGameOver(snapshot.gameOver);
+        setWinningLine(snapshot.winningLine);
+        setWinner(
+          snapshot.gameOver
+            ? checkWinner('X', snapshot.board)
+              ? 'X'
+              : 'O'
+            : null,
+        );
+        if (!snapshot.gameOver) {
+          resetWinFx();
+        }
+        setSelectedIndex(null);
+        setValidMoves([]);
+        setIsAiThinking(false);
+        setIsBreakingLoop(false);
+        void requestEvaluation(snapshot.board, snapshot.currentPlayer);
+      },
+    }),
+    [requestEvaluation, resetLocalState, resetOnlineUiState, showToast],
+  );
+
+  const setGameMode = useCallback(
+    (mode: GameMode) => {
+      if (gameMode === 'online' && mode !== 'online' && onlineRoomCode) {
+        void firebaseClientRef.current?.leaveRoom();
+        resetOnlineUiState();
+      }
+      setGameModeState(mode);
+      resetLocalState({ keepScores: false });
+    },
+    [gameMode, onlineRoomCode, resetLocalState, resetOnlineUiState],
+  );
+
+  const setAiDifficulty = useCallback(
+    (level: AiDifficulty) => {
+      setAiDifficultyState(level);
+      resetLocalState({ keepScores: true });
+    },
+    [resetLocalState],
+  );
+
+  const resetBoard = useCallback(() => {
+    resetLocalState({
+      keepScores: true,
+      pushOnline: gameMode === 'online' && Boolean(onlineRoomCode),
+    });
+  }, [gameMode, onlineRoomCode, resetLocalState]);
+
+  const resetScores = useCallback(() => {
+    resetLocalState({
+      keepScores: false,
+      pushOnline: gameMode === 'online' && Boolean(onlineRoomCode),
+    });
+  }, [gameMode, onlineRoomCode, resetLocalState]);
+
+  const createOnlineRoom = useCallback(async () => {
+    const client = firebaseClientRef.current;
+    if (!client) return;
+    const result = await client.createRoom(buildFirebaseCallbacks());
+    if (result) {
+      setOnlineRoomCode(result.roomCode);
+      setOnlineRole(result.role);
+      setOnlineOpponentConnected(false);
+    }
+  }, [buildFirebaseCallbacks]);
+
+  const joinOnlineRoom = useCallback(
+    async (code: string) => {
+      const client = firebaseClientRef.current;
+      if (!client) return;
+      const result = await client.joinRoom(code, buildFirebaseCallbacks());
+      if (result) {
+        setOnlineRoomCode(result.roomCode);
+        setOnlineRole(result.role);
+      }
+    },
+    [buildFirebaseCallbacks],
+  );
+
+  const leaveOnlineRoom = useCallback(async () => {
+    await firebaseClientRef.current?.leaveRoom();
+    resetOnlineUiState();
+    resetLocalState({ keepScores: false });
+    showToast('Kamu keluar dari room.');
+  }, [resetLocalState, resetOnlineUiState, showToast]);
+
+  const copyOnlineRoomCode = useCallback(() => {
+    if (!onlineRoomCode) return;
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(onlineRoomCode).then(() => {
+        showToast(`Kode room ${onlineRoomCode} disalin!`);
+      });
+    } else {
+      showToast(`Kode room: ${onlineRoomCode}`);
+    }
+  }, [onlineRoomCode, showToast]);
+
+  return {
+    gameMode,
+    aiDifficulty,
+    board,
+    currentPlayer,
+    scores,
+    gameOver,
+    winner,
+    winningLine,
+    selectedIndex,
+    validMoves,
+    isAiThinking,
+    isBreakingLoop,
+    evalResult,
+    animTrigger,
+    shakeTrigger,
+    toast,
+    onlineRoomCode,
+    onlineRole,
+    onlineOpponentConnected,
+    onlineStatusLabel,
+    onlineStatusTone,
+    setGameMode,
+    setAiDifficulty,
+    handleCellClick,
+    resetBoard,
+    resetScores,
+    createOnlineRoom,
+    joinOnlineRoom,
+    leaveOnlineRoom,
+    copyOnlineRoomCode,
+  };
+}
