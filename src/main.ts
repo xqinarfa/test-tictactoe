@@ -23,6 +23,7 @@ import {
   updateModeControls,
   type UiState,
 } from './ui/board';
+import { resetWinFx } from './ui/fx';
 import { AiWorkerClient } from './worker/aiClient';
 
 const aiClient = new AiWorkerClient();
@@ -367,6 +368,7 @@ function resetLocalBoardState(): void {
   state.lastPlacedOrMovedIndex = null;
   state.lastShakeIndex = null;
   state.gameOver = false;
+  resetWinFx();
   state.isAiThinking = false;
   state.isBreakingLoop = false;
   state.currentPlayer = 'X';

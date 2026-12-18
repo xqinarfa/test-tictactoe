@@ -6,6 +6,7 @@ import type {
   GameMode,
   Player,
 } from '../types/game';
+import { triggerEndgameFx } from './fx';
 
 export interface UiState {
   gameMode: GameMode;
@@ -307,6 +308,7 @@ export function renderUI(
     statusText.textContent = 'Bagikan kode room ke temanmu di Wi-Fi yang sama.';
   } else if (state.gameOver) {
     const winner = checkWinner('X', state.board) ? 'X' : 'O';
+    triggerEndgameFx(winner, state.gameMode, state.lanRole);
     phaseBadge.textContent = 'Permainan Selesai';
     phaseBadge.className =
       'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-700';
