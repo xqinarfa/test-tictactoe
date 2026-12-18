@@ -61,14 +61,13 @@ function getValidSlidesForCell(fromIndex, board) {
   const startCol = fromIndex % 3;
 
   for (const [dr, dc] of DIRECTIONS) {
-    let r = startRow + dr;
-    let c = startCol + dc;
-    while (r >= 0 && r < 3 && c >= 0 && c < 3) {
+    const r = startRow + dr;
+    const c = startCol + dc;
+    if (r >= 0 && r < 3 && c >= 0 && c < 3) {
       const targetIdx = r * 3 + c;
-      if (board[targetIdx] !== null) break;
-      validTargets.push(targetIdx);
-      r += dr;
-      c += dc;
+      if (board[targetIdx] === null) {
+        validTargets.push(targetIdx);
+      }
     }
   }
   return validTargets;

@@ -68,8 +68,7 @@ export function countPieces(player: Player, board: Board): number {
 
 /**
  * Mengambil daftar tujuan geser valid untuk bidak di indeks tertentu.
- * Bidak bebas bergerak 8 arah (1 atau 2 kotak) selama jalurnya kosong
- * dan tidak melompati bidak lain yang sudah terisi.
+ * Bidak hanya boleh bergerak 1 langkah (lurus atau diagonal) ke kotak kosong bersebelahan.
  */
 export function getValidSlidesForCell(fromIndex: number, board: Board): number[] {
   const validTargets: number[] = [];
@@ -77,18 +76,14 @@ export function getValidSlidesForCell(fromIndex: number, board: Board): number[]
   const startCol = fromIndex % 3;
 
   for (const [dr, dc] of DIRECTIONS) {
-    let r = startRow + dr;
-    let c = startCol + dc;
+    const r = startRow + dr;
+    const c = startCol + dc;
 
-    while (r >= 0 && r < 3 && c >= 0 && c < 3) {
+    if (r >= 0 && r < 3 && c >= 0 && c < 3) {
       const targetIdx = r * 3 + c;
-      if (board[targetIdx] !== null) {
-        // Jalur terhalang bidak lain, berhenti agar tidak melompati
-        break;
+      if (board[targetIdx] === null) {
+        validTargets.push(targetIdx);
       }
-      validTargets.push(targetIdx);
-      r += dr;
-      c += dc;
     }
   }
   return validTargets;
