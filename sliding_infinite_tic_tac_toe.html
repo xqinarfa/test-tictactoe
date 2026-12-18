@@ -6,17 +6,36 @@
     <title>Sliding Infinite Tic-Tac-Toe</title>
     <!-- Memuat Tailwind CSS untuk styling modern dan responsif -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = { darkMode: 'class' };
+    </script>
     <!-- Memuat GSAP 3 untuk animasi halus berbasis transform -->
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
     <!-- Memuat font Inter dari Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        (function () {
+            try {
+                var stored = localStorage.getItem('theme');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                if (stored === 'dark' || (!stored && prefersDark)) {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) {}
+        })();
+    </script>
     
     <style>
         :root {
             --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
             --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+            color-scheme: light;
+        }
+
+        :root.dark {
+            color-scheme: dark;
         }
 
         /* Pengaturan font dasar */
@@ -25,6 +44,12 @@
             background-color: #f8fafc; /* Slate 50 */
             color: #0f172a; /* Slate 900 */
             -webkit-tap-highlight-color: transparent;
+            transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out);
+        }
+
+        .dark body {
+            background-color: #0b1120;
+            color: #f1f5f9;
         }
 
         /* Transisi halus pada tombol sel (Emil: spesifik & snappy ease-out) */
@@ -46,7 +71,7 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .cell-btn, button:not(:disabled) {
+            body, .cell-btn, button:not(:disabled) {
                 transition: none;
             }
         }
@@ -62,46 +87,71 @@
     <main class="w-full max-w-md mx-auto flex flex-col gap-5 sm:gap-6">
         
         <!-- Header -->
-        <header class="text-center space-y-1.5">
-            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+        <header class="relative text-center space-y-1.5">
+            <button
+                id="theme-toggle-btn"
+                type="button"
+                aria-label="Aktifkan mode gelap"
+                aria-pressed="false"
+                title="Ganti ke Mode Gelap"
+                class="absolute right-0 top-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-indigo-400"
+            >
+                <!-- Icon Bulan (tampil di Light Mode) -->
+                <svg id="theme-icon-moon" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+                </svg>
+                <!-- Icon Matahari (tampil di Dark Mode) -->
+                <svg id="theme-icon-sun" class="hidden w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4"/>
+                    <path d="M12 2v2"/>
+                    <path d="M12 20v2"/>
+                    <path d="m4.93 4.93 1.41 1.41"/>
+                    <path d="m17.66 17.66 1.41 1.41"/>
+                    <path d="M2 12h2"/>
+                    <path d="M20 12h2"/>
+                    <path d="m6.34 17.66-1.41 1.41"/>
+                    <path d="m19.07 4.93-1.41 1.41"/>
+                </svg>
+            </button>
+            <h1 class="px-11 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
                 Game Gabut CCMUK
             </h1>
-            <p class="text-sm text-slate-500">
+            <p class="text-sm text-slate-500 dark:text-slate-400">
                 Maksimal 3 bidak. Geser 1 langkah (lurus atau diagonal) ke kotak kosong bersebelahan.
             </p>
         </header>
 
         <!-- Pemilih Mode Permainan -->
-        <div class="bg-slate-200/70 p-1 rounded-xl grid grid-cols-3 gap-1" role="group" aria-label="Mode Permainan">
-            <button id="mode-ai-btn" type="button" class="min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-slate-900 shadow-sm">
+        <div class="bg-slate-200/70 dark:bg-slate-800/80 p-1 rounded-xl grid grid-cols-3 gap-1" role="group" aria-label="Mode Permainan">
+            <button id="mode-ai-btn" type="button" class="min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">
                 Lawan AI
             </button>
-            <button id="mode-pvp-btn" type="button" class="min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+            <button id="mode-pvp-btn" type="button" class="min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100">
                 2 Pemain
             </button>
-            <button id="mode-online-btn" type="button" class="min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+            <button id="mode-online-btn" type="button" class="min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100">
                 Online
             </button>
         </div>
 
         <!-- Panel Multiplayer Online (Firebase Realtime Database) -->
-        <section id="online-panel" class="hidden bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3" aria-label="Panel Multiplayer Online Firebase">
+        <section id="online-panel" class="hidden bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3" aria-label="Panel Multiplayer Online Firebase">
             <div class="flex items-center justify-between">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Online Room (Firebase)</span>
-                <span id="online-conn-status" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Online Room (Firebase)</span>
+                <span id="online-conn-status" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                     Siap
                 </span>
             </div>
 
             <!-- Lobby: Buat atau Gabung Room -->
             <div id="online-lobby" class="space-y-2.5">
-                <button id="online-create-btn" type="button" class="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-sm font-semibold transition-all shadow-sm">
+                <button id="online-create-btn" type="button" class="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 active:scale-[0.99] text-white text-sm font-semibold transition-all shadow-sm">
                     + Buat Room (Jadi X)
                 </button>
                 <div class="flex gap-2">
                     <label for="online-code-input" class="sr-only">Kode Room 4 Huruf</label>
-                    <input id="online-code-input" type="text" maxlength="4" placeholder="Kode 4 Huruf (cth: ABCD)" class="flex-1 min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900" />
-                    <button id="online-join-btn" type="button" class="min-h-[44px] py-2 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-sm font-semibold transition-all">
+                    <input id="online-code-input" type="text" maxlength="4" placeholder="Kode 4 Huruf (cth: ABCD)" class="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm font-mono uppercase tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-indigo-400" />
+                    <button id="online-join-btn" type="button" class="min-h-[44px] py-2 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 active:scale-95 text-white text-sm font-semibold transition-all">
                         Gabung (O)
                     </button>
                 </div>
@@ -109,25 +159,25 @@
 
             <!-- Room Aktif -->
             <div id="online-room-active" class="hidden space-y-2.5">
-                <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5">
+                <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5">
                     <div>
-                        <p class="text-[11px] text-slate-400 font-semibold uppercase">Kode Room</p>
-                        <p id="online-room-code" class="text-lg font-extrabold font-mono tracking-widest text-slate-900">----</p>
+                        <p class="text-[11px] text-slate-400 dark:text-slate-400 font-semibold uppercase">Kode Room</p>
+                        <p id="online-room-code" class="text-lg font-extrabold font-mono tracking-widest text-slate-900 dark:text-slate-100">----</p>
                     </div>
                     <div class="flex items-center gap-2">
-                        <span id="online-role-badge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-700">
+                        <span id="online-role-badge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300">
                             Kamu: X
                         </span>
-                        <button id="online-copy-btn" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 transition-all">
+                        <button id="online-copy-btn" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-all">
                             Salin
                         </button>
                     </div>
                 </div>
                 <div class="flex items-center justify-between">
-                    <span id="online-opponent-status" class="text-xs font-semibold text-amber-600">
+                    <span id="online-opponent-status" class="text-xs font-semibold text-amber-600 dark:text-amber-400">
                         Menunggu lawan bergabung...
                     </span>
-                    <button id="online-leave-btn" type="button" class="text-xs font-semibold text-rose-600 hover:text-rose-700 underline">
+                    <button id="online-leave-btn" type="button" class="text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 underline">
                         Keluar Room
                     </button>
                 </div>
@@ -135,14 +185,14 @@
         </section>
 
         <!-- Pemilih Tingkat Kesulitan AI -->
-        <div id="difficulty-container" class="bg-slate-200/50 p-1 rounded-xl grid grid-cols-3 gap-1" role="group" aria-label="Tingkat Kesulitan AI">
-            <button id="diff-easy-btn" type="button" class="py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900">
+        <div id="difficulty-container" class="bg-slate-200/50 dark:bg-slate-800/60 p-1 rounded-xl grid grid-cols-3 gap-1" role="group" aria-label="Tingkat Kesulitan AI">
+            <button id="diff-easy-btn" type="button" class="py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100">
                 Santai
             </button>
-            <button id="diff-medium-btn" type="button" class="py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900">
+            <button id="diff-medium-btn" type="button" class="py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100">
                 Menengah
             </button>
-            <button id="diff-gm-btn" type="button" class="py-2 px-2 rounded-lg text-xs font-bold transition-all bg-slate-900 text-amber-400 shadow-sm">
+            <button id="diff-gm-btn" type="button" class="py-2 px-2 rounded-lg text-xs font-bold transition-all bg-slate-900 dark:bg-slate-950 text-amber-400 dark:ring-1 dark:ring-amber-400/50 shadow-sm">
                 GM Mode
             </button>
         </div>
@@ -150,89 +200,89 @@
         <!-- Papan Skor & Indikator Giliran -->
         <section class="grid grid-cols-2 gap-3">
             <!-- Kartu Pemain X -->
-            <div id="card-x" class="bg-white rounded-2xl p-4 border-2 border-indigo-500 shadow-sm transition-all flex items-center justify-between">
+            <div id="card-x" class="bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 border-indigo-500 dark:border-indigo-400 shadow-sm transition-all flex items-center justify-between">
                 <div>
                     <div class="flex items-center gap-1.5">
-                        <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
-                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Pemain X</span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 dark:bg-indigo-400"></span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pemain X</span>
                     </div>
-                    <p id="label-x" class="text-xs text-slate-400 mt-0.5">Kamu</p>
-                    <p id="count-x" class="text-[11px] font-semibold text-indigo-500 mt-1">Bidak: 0 / 3</p>
+                    <p id="label-x" class="text-xs text-slate-400 dark:text-slate-400 mt-0.5">Kamu</p>
+                    <p id="count-x" class="text-[11px] font-semibold text-indigo-500 dark:text-indigo-400 mt-1">Bidak: 0 / 3</p>
                 </div>
-                <span id="score-x" class="text-3xl font-extrabold text-indigo-600">0</span>
+                <span id="score-x" class="text-3xl font-extrabold text-indigo-600 dark:text-indigo-400">0</span>
             </div>
 
             <!-- Kartu Pemain O -->
-            <div id="card-o" class="bg-white rounded-2xl p-4 border-2 border-transparent shadow-sm transition-all flex items-center justify-between opacity-75">
+            <div id="card-o" class="bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 border-transparent shadow-sm transition-all flex items-center justify-between opacity-75">
                 <div>
                     <div class="flex items-center gap-1.5">
-                        <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Pemain O</span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-rose-500 dark:bg-rose-400"></span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pemain O</span>
                     </div>
-                    <p id="label-o" class="text-xs text-slate-400 mt-0.5">GM AI</p>
-                    <p id="count-o" class="text-[11px] font-semibold text-rose-500 mt-1">Bidak: 0 / 3</p>
+                    <p id="label-o" class="text-xs text-slate-400 dark:text-slate-400 mt-0.5">GM AI</p>
+                    <p id="count-o" class="text-[11px] font-semibold text-rose-500 dark:text-rose-400 mt-1">Bidak: 0 / 3</p>
                 </div>
-                <span id="score-o" class="text-3xl font-extrabold text-rose-500">0</span>
+                <span id="score-o" class="text-3xl font-extrabold text-rose-500 dark:text-rose-400">0</span>
             </div>
         </section>
 
         <!-- Indikator Fase & Pesan Status -->
         <div class="flex flex-col items-center gap-2 min-h-[56px] justify-center">
             <div class="flex flex-wrap items-center justify-center gap-1.5">
-                <span id="phase-badge" class="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-100 text-indigo-700">
+                <span id="phase-badge" class="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300">
                     Fase Penempatan
                 </span>
                 <span id="loop-badge" class="hidden text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-500 text-white shadow-sm animate-pulse">
                     ⚡ Breaking the Loop
                 </span>
             </div>
-            <p id="status-text" class="text-sm font-semibold text-slate-700 bg-white px-4 py-1.5 rounded-full shadow-sm border border-slate-100 text-center">
+            <p id="status-text" class="text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 px-4 py-1.5 rounded-full shadow-sm border border-slate-100 dark:border-slate-800 text-center">
                 Giliranmu (X): Pilih kotak kosong
             </p>
         </div>
 
         <!-- Notifikasi Toast Inline -->
-        <div id="toast-box" class="hidden text-center text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-4 py-2 rounded-xl transition-all">
+        <div id="toast-box" class="hidden text-center text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/80 px-4 py-2 rounded-xl transition-all">
             Bidak ini terblokir! Tidak bisa melompati bidak lain.
         </div>
 
         <!-- Evaluation Bar ala Catur (Advantage Bar) -->
         <div class="w-full space-y-1.5" aria-label="Evaluasi Posisi Mesin GM">
             <div class="flex items-center justify-between text-[11px] font-bold">
-                <span class="text-indigo-600">X (Kamu)</span>
-                <span id="eval-label" class="px-2 py-0.5 rounded bg-slate-900 text-white font-mono tracking-tight">0.0</span>
-                <span class="text-rose-500">O (Mesin)</span>
+                <span class="text-indigo-600 dark:text-indigo-400">X (Kamu)</span>
+                <span id="eval-label" class="px-2 py-0.5 rounded bg-slate-900 dark:bg-slate-800 text-white dark:text-slate-100 border border-transparent dark:border-slate-700 font-mono tracking-tight">0.0</span>
+                <span class="text-rose-500 dark:text-rose-400">O (Mesin)</span>
             </div>
-            <div class="w-full h-3 rounded-full bg-rose-500 overflow-hidden shadow-inner border border-slate-300/70 flex">
+            <div class="w-full h-3 rounded-full bg-rose-500 overflow-hidden shadow-inner border border-slate-300/70 dark:border-slate-700 flex">
                 <div id="eval-bar-x" class="h-full bg-indigo-500 transition-all duration-500 ease-out" style="width: 50%;"></div>
             </div>
         </div>
 
         <!-- Papan Permainan 3x3 -->
-        <div class="bg-white p-3.5 sm:p-4 rounded-3xl shadow-lg shadow-slate-200/60 border border-slate-100">
+        <div class="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-3xl shadow-lg shadow-slate-200/60 dark:shadow-black/40 border border-slate-100 dark:border-slate-800">
             <div id="board" class="grid grid-cols-3 gap-2.5 sm:gap-3 aspect-square">
                 <!-- 9 kotak akan dirender secara dinamis oleh JavaScript -->
             </div>
         </div>
 
         <!-- Keterangan Kecil Visual -->
-        <div class="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-500">
+        <div class="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-500 dark:text-slate-400">
             <div class="flex items-center gap-1.5">
-                <span class="inline-block w-3.5 h-3.5 rounded bg-emerald-100 border-2 border-emerald-500"></span>
+                <span class="inline-block w-3.5 h-3.5 rounded bg-emerald-100 dark:bg-emerald-950/70 border-2 border-emerald-500 dark:border-emerald-400"></span>
                 <span>Langkah geser valid</span>
             </div>
             <div class="flex items-center gap-1.5">
-                <span class="inline-block w-3.5 h-3.5 rounded ring-2 ring-slate-900 bg-white"></span>
+                <span class="inline-block w-3.5 h-3.5 rounded ring-2 ring-slate-900 dark:ring-amber-400 bg-white dark:bg-slate-800"></span>
                 <span>Bidak terpilih</span>
             </div>
         </div>
 
         <!-- Tombol Kontrol -->
         <div class="grid grid-cols-2 gap-3 pt-1">
-            <button id="reset-board-btn" type="button" class="min-h-[44px] py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-sm font-semibold transition-all shadow-sm">
+            <button id="reset-board-btn" type="button" class="min-h-[44px] py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 active:scale-95 text-white text-sm font-semibold transition-all shadow-sm">
                 Mulai Ulang
             </button>
-            <button id="reset-scores-btn" type="button" class="min-h-[44px] py-3 px-4 rounded-xl bg-white hover:bg-slate-100 active:scale-95 text-slate-700 text-sm font-semibold border border-slate-200 transition-all">
+            <button id="reset-scores-btn" type="button" class="min-h-[44px] py-3 px-4 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 active:scale-95 text-slate-700 dark:text-slate-200 text-sm font-semibold border border-slate-200 dark:border-slate-700 transition-all">
                 Reset Skor
             </button>
         </div>
@@ -476,8 +526,8 @@
             const labelX = document.getElementById('label-x');
             const labelO = document.getElementById('label-o');
 
-            const activeTab = 'min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-slate-900 shadow-sm';
-            const inactiveTab = 'min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+            const activeTab = 'min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm';
+            const inactiveTab = 'min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100';
 
             aiBtn.className = mode === 'ai' ? activeTab : inactiveTab;
             pvpBtn.className = mode === 'pvp' ? activeTab : inactiveTab;
@@ -544,10 +594,10 @@
             if (!statusEl || !lobbyEl || !activeEl) return;
 
             const toneMap = {
-                neutral: 'bg-slate-100 text-slate-600',
-                amber: 'bg-amber-100 text-amber-700',
-                emerald: 'bg-emerald-100 text-emerald-700',
-                rose: 'bg-rose-100 text-rose-700',
+                neutral: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
+                amber: 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300',
+                emerald: 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300',
+                rose: 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300',
             };
             statusEl.textContent = onlineStatusLabel;
             statusEl.className = `text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${toneMap[onlineStatusTone] || toneMap.neutral}`;
@@ -559,18 +609,18 @@
 
                 if (onlineRole === 'X') {
                     roleBadge.textContent = 'Kamu: X';
-                    roleBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-700';
+                    roleBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300';
                 } else {
                     roleBadge.textContent = 'Kamu: O';
-                    roleBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700';
+                    roleBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300';
                 }
 
                 if (onlineOpponentConnected) {
                     oppStatus.textContent = 'Lawan terhubung, siap bermain!';
-                    oppStatus.className = 'text-xs font-semibold text-emerald-600';
+                    oppStatus.className = 'text-xs font-semibold text-emerald-600 dark:text-emerald-400';
                 } else {
                     oppStatus.textContent = 'Menunggu lawan bergabung ke room...';
-                    oppStatus.className = 'text-xs font-semibold text-amber-600';
+                    oppStatus.className = 'text-xs font-semibold text-amber-600 dark:text-amber-400';
                 }
             } else {
                 lobbyEl.classList.remove('hidden');
@@ -809,17 +859,17 @@
             const medBtn = document.getElementById('diff-medium-btn');
             const gmBtn = document.getElementById('diff-gm-btn');
 
-            const inactiveClass = 'py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900';
+            const inactiveClass = 'py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100';
             easyBtn.className = inactiveClass;
             medBtn.className = inactiveClass;
             gmBtn.className = inactiveClass;
 
             if (level === 'easy') {
-                easyBtn.className = 'py-2 px-2 rounded-lg text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm';
+                easyBtn.className = 'py-2 px-2 rounded-lg text-xs font-semibold transition-all bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm';
             } else if (level === 'medium') {
-                medBtn.className = 'py-2 px-2 rounded-lg text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm';
+                medBtn.className = 'py-2 px-2 rounded-lg text-xs font-semibold transition-all bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm';
             } else {
-                gmBtn.className = 'py-2 px-2 rounded-lg text-xs font-bold transition-all bg-slate-900 text-amber-400 shadow-sm';
+                gmBtn.className = 'py-2 px-2 rounded-lg text-xs font-bold transition-all bg-slate-900 dark:bg-slate-950 text-amber-400 dark:ring-1 dark:ring-amber-400/50 shadow-sm';
             }
 
             updateAiLabel();
@@ -1414,39 +1464,39 @@
                 btn.setAttribute('aria-label', `Kotak ${i + 1}`);
                 btn.onclick = () => handleCellClick(i);
 
-                let baseClasses = 'cell-btn relative flex items-center justify-center rounded-2xl text-4xl sm:text-5xl font-extrabold border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 ';
+                let baseClasses = 'cell-btn relative flex items-center justify-center rounded-2xl text-4xl sm:text-5xl font-extrabold border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-indigo-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 ';
 
                 if (isWinCell) {
                     baseClasses += val === 'X'
-                        ? 'bg-indigo-100 border-indigo-500 text-indigo-600 shadow-md '
-                        : 'bg-rose-100 border-rose-500 text-rose-500 shadow-md ';
+                        ? 'bg-indigo-100 dark:bg-indigo-950/80 border-indigo-500 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400 shadow-md '
+                        : 'bg-rose-100 dark:bg-rose-950/80 border-rose-500 dark:border-rose-400 text-rose-500 dark:text-rose-400 shadow-md ';
                     winCells.push(btn);
                 } else if (isSelected) {
-                    baseClasses += 'bg-slate-50 border-slate-900 ring-2 ring-slate-900 ring-offset-2 scale-[1.03] shadow-md ';
+                    baseClasses += 'bg-slate-50 dark:bg-slate-800 border-slate-900 dark:border-amber-400 ring-2 ring-slate-900 dark:ring-amber-400 ring-offset-2 dark:ring-offset-slate-900 scale-[1.03] shadow-md ';
                 } else if (isValidTarget) {
-                    baseClasses += 'bg-emerald-50 border-emerald-400 hover:bg-emerald-100 cursor-pointer ';
+                    baseClasses += 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-500/80 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 cursor-pointer ';
                 } else if (val !== null) {
-                    baseClasses += 'bg-slate-50/90 border-slate-200 hover:border-slate-300 cursor-pointer ';
+                    baseClasses += 'bg-slate-50/90 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 cursor-pointer ';
                 } else {
-                    baseClasses += 'bg-slate-50/50 border-slate-200/80 hover:bg-slate-100/80 cursor-pointer ';
+                    baseClasses += 'bg-slate-50/50 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 cursor-pointer ';
                 }
 
                 if (isShaking) {
-                    baseClasses += 'border-amber-400 bg-amber-50 ';
+                    baseClasses += 'border-amber-400 dark:border-amber-400 bg-amber-50 dark:bg-amber-950/50 ';
                 }
 
                 btn.className = baseClasses;
 
                 // Nomor koordinat kecil di pojok kiri atas kotak (1-9)
                 const coordSpan = document.createElement('span');
-                coordSpan.className = 'absolute top-1.5 left-2 text-[10px] font-semibold text-slate-300 pointer-events-none';
+                coordSpan.className = 'absolute top-1.5 left-2 text-[10px] font-semibold text-slate-300 dark:text-slate-600 pointer-events-none';
                 coordSpan.textContent = i + 1;
                 btn.appendChild(coordSpan);
 
                 // Tanda X atau O
                 if (val === 'X' || val === 'O') {
                     const mark = document.createElement('span');
-                    const colorClass = val === 'X' ? 'text-indigo-600' : 'text-rose-500';
+                    const colorClass = val === 'X' ? 'text-indigo-600 dark:text-indigo-400' : 'text-rose-500 dark:text-rose-400';
                     mark.className = `${colorClass} pointer-events-none inline-block`;
                     mark.textContent = val;
                     btn.appendChild(mark);
@@ -1455,7 +1505,7 @@
                     }
                 } else if (isValidTarget) {
                     const dot = document.createElement('span');
-                    dot.className = 'w-3.5 h-3.5 rounded-full bg-emerald-400/80 pointer-events-none';
+                    dot.className = 'w-3.5 h-3.5 rounded-full bg-emerald-400/80 dark:bg-emerald-400 pointer-events-none';
                     btn.appendChild(dot);
                     validDots.push(dot);
                 }
@@ -1678,14 +1728,14 @@
 
             // Sorotan kartu pemain aktif
             if (!gameOver && currentPlayer === 'X') {
-                cardX.className = 'bg-white rounded-2xl p-4 border-2 border-indigo-500 shadow-sm transition-all flex items-center justify-between';
-                cardO.className = 'bg-white rounded-2xl p-4 border-2 border-transparent shadow-sm transition-all flex items-center justify-between opacity-75';
+                cardX.className = 'bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 border-indigo-500 dark:border-indigo-400 shadow-sm transition-all flex items-center justify-between';
+                cardO.className = 'bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 border-transparent shadow-sm transition-all flex items-center justify-between opacity-75';
             } else if (!gameOver && currentPlayer === 'O') {
-                cardX.className = 'bg-white rounded-2xl p-4 border-2 border-transparent shadow-sm transition-all flex items-center justify-between opacity-75';
-                cardO.className = 'bg-white rounded-2xl p-4 border-2 border-rose-500 shadow-sm transition-all flex items-center justify-between';
+                cardX.className = 'bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 border-transparent shadow-sm transition-all flex items-center justify-between opacity-75';
+                cardO.className = 'bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 border-rose-500 dark:border-rose-400 shadow-sm transition-all flex items-center justify-between';
             } else {
-                cardX.className = 'bg-white rounded-2xl p-4 border-2 border-slate-200 shadow-sm transition-all flex items-center justify-between';
-                cardO.className = 'bg-white rounded-2xl p-4 border-2 border-slate-200 shadow-sm transition-all flex items-center justify-between';
+                cardX.className = 'bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 border-slate-200 dark:border-slate-800 shadow-sm transition-all flex items-center justify-between';
+                cardO.className = 'bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 border-slate-200 dark:border-slate-800 shadow-sm transition-all flex items-center justify-between';
             }
 
             // Badge Breaking the Loop
@@ -1699,17 +1749,17 @@
             const activePieceCount = countPieces(currentPlayer);
             if (gameMode === 'online' && !onlineRoomCode) {
                 phaseBadge.textContent = 'Mode Online (Firebase)';
-                phaseBadge.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-slate-200 text-slate-700';
+                phaseBadge.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
                 statusText.textContent = 'Buat room baru atau masukkan kode 4 huruf untuk mulai.';
             } else if (gameMode === 'online' && !onlineOpponentConnected) {
                 phaseBadge.textContent = `Room ${onlineRoomCode}`;
-                phaseBadge.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-700 animate-pulse';
+                phaseBadge.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 animate-pulse';
                 statusText.textContent = 'Bagikan kode room ke temanmu untuk mulai bermain.';
             } else if (gameOver) {
                 const winner = checkWinner('X') ? 'X' : 'O';
                 triggerEndgameFx(winner);
                 phaseBadge.textContent = 'Permainan Selesai';
-                phaseBadge.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-700';
+                phaseBadge.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300';
 
                 if (gameMode === 'ai') {
                     statusText.textContent = winner === 'X'
@@ -1724,7 +1774,7 @@
                 }
             } else if (isAiThinking) {
                 phaseBadge.textContent = aiDifficulty === 'gm' ? 'GM Thinking...' : 'AI Berpikir...';
-                phaseBadge.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-slate-900 text-amber-400 animate-pulse';
+                phaseBadge.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-slate-900 dark:bg-slate-800 text-amber-400 dark:ring-1 dark:ring-amber-400/40 animate-pulse';
                 statusText.textContent = aiDifficulty === 'gm'
                     ? 'GM sedang menghitung variasi terbaik...'
                     : 'AI sedang menentukan langkah...';
@@ -1732,8 +1782,8 @@
                 const isSlidePhase = activePieceCount >= 3;
                 phaseBadge.textContent = isSlidePhase ? 'Fase Geser' : 'Fase Penempatan';
                 phaseBadge.className = isSlidePhase
-                    ? 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-700'
-                    : 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-100 text-indigo-700';
+                    ? 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                    : 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300';
 
                 const isMyOnlineTurn = gameMode === 'online' && currentPlayer === onlineRole;
                 if (gameMode === 'online' && !isMyOnlineTurn) {
@@ -1801,7 +1851,66 @@
             resetBoard(false);
         }
 
+        // Pengelolaan Tema Gelap / Terang
+        const THEME_STORAGE_KEY = 'theme';
+
+        function getStoredTheme() {
+            try {
+                const value = localStorage.getItem(THEME_STORAGE_KEY);
+                return value === 'dark' || value === 'light' ? value : null;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function getSystemTheme() {
+            return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+        }
+
+        function applyTheme(theme) {
+            const isDark = theme === 'dark';
+            document.documentElement.classList.toggle('dark', isDark);
+
+            const toggleBtn = document.getElementById('theme-toggle-btn');
+            const sunIcon = document.getElementById('theme-icon-sun');
+            const moonIcon = document.getElementById('theme-icon-moon');
+
+            if (toggleBtn) {
+                toggleBtn.setAttribute('aria-pressed', String(isDark));
+                toggleBtn.setAttribute('aria-label', isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap');
+                toggleBtn.title = isDark ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap';
+            }
+
+            if (sunIcon && moonIcon) {
+                sunIcon.classList.toggle('hidden', !isDark);
+                moonIcon.classList.toggle('hidden', isDark);
+            }
+        }
+
+        function toggleTheme() {
+            const nextTheme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+            try {
+                localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+            } catch (_) {}
+            applyTheme(nextTheme);
+        }
+
+        function initTheme() {
+            applyTheme(getStoredTheme() || getSystemTheme());
+            const mediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+            if (mediaQuery && mediaQuery.addEventListener) {
+                mediaQuery.addEventListener('change', (event) => {
+                    if (getStoredTheme() === null) {
+                        applyTheme(event.matches ? 'dark' : 'light');
+                    }
+                });
+            }
+        }
+
         // Binding tombol UI (karena script bertipe module)
+        document.getElementById('theme-toggle-btn')?.addEventListener('click', toggleTheme);
         document.getElementById('mode-ai-btn')?.addEventListener('click', () => setGameMode('ai'));
         document.getElementById('mode-pvp-btn')?.addEventListener('click', () => setGameMode('pvp'));
         document.getElementById('mode-online-btn')?.addEventListener('click', () => setGameMode('online'));
@@ -1819,6 +1928,7 @@
         document.getElementById('reset-scores-btn')?.addEventListener('click', resetScores);
 
         // Inisialisasi permainan saat halaman selesai dimuat
+        initTheme();
         updateAiLabel();
         renderUI();
         animateBoardIntro();
