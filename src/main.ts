@@ -24,6 +24,7 @@ import {
   type UiState,
 } from './ui/board';
 import { animateBoardIntro, animateCellShake, resetWinFx } from './ui/fx';
+import { initTheme, toggleTheme } from './ui/theme';
 import { AiWorkerClient } from './worker/aiClient';
 
 const aiClient = new AiWorkerClient();
@@ -437,6 +438,11 @@ function setDifficulty(level: AiDifficulty): void {
 
 function bindEvents(): void {
   document
+    .getElementById('theme-toggle-btn')
+    ?.addEventListener('click', () => {
+      toggleTheme();
+    });
+  document
     .getElementById('mode-ai-btn')
     ?.addEventListener('click', () => setGameMode('ai'));
   document
@@ -492,6 +498,7 @@ function bindEvents(): void {
   });
 }
 
+initTheme();
 bindEvents();
 updateModeControls(state);
 renderUI(state, handleCellClick);

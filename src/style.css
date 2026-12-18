@@ -1,8 +1,15 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    color-scheme: light;
+}
+
+:root.dark {
+    color-scheme: dark;
 }
 
 @layer base {
@@ -11,6 +18,12 @@
         background-color: #f8fafc;
         color: #0f172a;
         -webkit-tap-highlight-color: transparent;
+        transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out);
+    }
+
+    .dark body {
+        background-color: #0b1120;
+        color: #f1f5f9;
     }
 
     button:not(:disabled) {
@@ -36,6 +49,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    body,
     .cell-btn,
     button:not(:disabled) {
         transition: none;
