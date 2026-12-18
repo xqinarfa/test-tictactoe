@@ -1,10 +1,5 @@
 {
-  "buildCommand": "",
-  "outputDirectory": ".",
-  "rewrites": [
-    {
-      "source": "/",
-      "destination": "/sliding_infinite_tic_tac_toe.html"
-    }
-  ]
+  "framework": null,
+  "buildCommand": "node -e \"const fs=require('fs'); fs.mkdirSync('dist',{recursive:true}); fs.copyFileSync('sliding_infinite_tic_tac_toe.html','dist/index.html');\"",
+  "outputDirectory": "dist"
 }
