@@ -6,6 +6,8 @@
     <title>Sliding Infinite Tic-Tac-Toe</title>
     <!-- Memuat Tailwind CSS untuk styling modern dan responsif -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Memuat GSAP 3 untuk animasi halus berbasis transform -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
     <!-- Memuat font Inter dari Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -356,8 +358,26 @@
         let validMoves = [];
         let winningLine = [];
         let lastPlacedOrMovedIndex = null;
+        let pendingAnimType = null; // 'place' | 'slide' | null
+        let pendingSlideFrom = null;
         let lastShakeIndex = null;
         let toastTimer = null;
+        let prefersReducedMotion = false;
+
+        if (typeof window.gsap !== 'undefined') {
+            window.gsap.defaults({ ease: 'power2.out', overwrite: 'auto' });
+            const mm = window.gsap.matchMedia();
+            mm.add('(prefers-reduced-motion: reduce)', () => {
+                prefersReducedMotion = true;
+                return () => {
+                    prefersReducedMotion = false;
+                };
+            });
+        }
+
+        function animDuration(seconds) {
+            return prefersReducedMotion ? 0 : seconds;
+        }
 
         // Pelacakan Anti-Repetition & Anti-Undo untuk GM Mode
         let positionCounts = new Map();
@@ -475,6 +495,14 @@
             if (!toast) return;
             toast.textContent = message;
             toast.classList.remove('hidden');
+
+            if (typeof window.gsap !== 'undefined') {
+                window.gsap.fromTo(
+                    toast,
+                    { y: -8, autoAlpha: 0 },
+                    { y: 0, autoAlpha: 1, duration: animDuration(0.22), ease: 'power2.out', clearProps: 'transform' }
+                );
+            }
 
             if (toastTimer) clearTimeout(toastTimer);
             toastTimer = setTimeout(() => {
@@ -928,6 +956,14 @@
         function triggerCellShake(index) {
             lastShakeIndex = index;
             renderBoard();
+            const btn = document.querySelectorAll('#board > button')[index];
+            if (btn && typeof window.gsap !== 'undefined') {
+                window.gsap.fromTo(
+                    btn,
+                    { x: -6 },
+                    { x: 6, duration: animDuration(0.055), repeat: 5, yoyo: true, ease: 'power1.inOut', clearProps: 'x' }
+                );
+            }
             setTimeout(() => {
                 if (lastShakeIndex === index) {
                     lastShakeIndex = null;
@@ -945,6 +981,8 @@
             }
             board[index] = player;
             lastPlacedOrMovedIndex = index;
+            pendingAnimType = 'place';
+            pendingSlideFrom = null;
             selectedIndex = null;
             validMoves = [];
             finalizeTurn(player);
@@ -966,6 +1004,8 @@
             board[fromIndex] = null;
             board[toIndex] = player;
             lastPlacedOrMovedIndex = toIndex;
+            pendingAnimType = 'slide';
+            pendingSlideFrom = fromIndex;
             selectedIndex = null;
             validMoves = [];
             finalizeTurn(player);
@@ -1390,12 +1430,28 @@
             }
         }
 
+        function animateBoardIntro() {
+            if (typeof window.gsap === 'undefined') return;
+            window.gsap.from('#board > button', {
+                scale: 0.88,
+                autoAlpha: 0,
+                duration: animDuration(0.35),
+                stagger: { amount: 0.18, from: 'center' },
+                ease: 'back.out(1.4)',
+                clearProps: 'transform,opacity,visibility',
+            });
+        }
+
         /**
          * Merender seluruh tampilan papan 3x3
          */
         function renderBoard() {
             const boardEl = document.getElementById('board');
             boardEl.innerHTML = '';
+
+            let animatedMark = null;
+            const winCells = [];
+            const validDots = [];
 
             for (let i = 0; i < 9; i++) {
                 const val = board[i];
@@ -1413,12 +1469,13 @@
 
                 if (isWinCell) {
                     baseClasses += val === 'X'
-                        ? 'bg-indigo-100 border-indigo-500 text-indigo-600 winning-cell shadow-md '
-                        : 'bg-rose-100 border-rose-500 text-rose-500 winning-cell shadow-md ';
+                        ? 'bg-indigo-100 border-indigo-500 text-indigo-600 shadow-md '
+                        : 'bg-rose-100 border-rose-500 text-rose-500 shadow-md ';
+                    winCells.push(btn);
                 } else if (isSelected) {
                     baseClasses += 'bg-slate-50 border-slate-900 ring-2 ring-slate-900 ring-offset-2 scale-[1.03] shadow-md ';
                 } else if (isValidTarget) {
-                    baseClasses += 'bg-emerald-50 border-emerald-400 hover:bg-emerald-100 valid-target cursor-pointer ';
+                    baseClasses += 'bg-emerald-50 border-emerald-400 hover:bg-emerald-100 cursor-pointer ';
                 } else if (val !== null) {
                     baseClasses += 'bg-slate-50/90 border-slate-200 hover:border-slate-300 cursor-pointer ';
                 } else {
@@ -1426,7 +1483,7 @@
                 }
 
                 if (isShaking) {
-                    baseClasses += 'shake-error border-amber-400 bg-amber-50 ';
+                    baseClasses += 'border-amber-400 bg-amber-50 ';
                 }
 
                 btn.className = baseClasses;
@@ -1441,18 +1498,63 @@
                 if (val === 'X' || val === 'O') {
                     const mark = document.createElement('span');
                     const colorClass = val === 'X' ? 'text-indigo-600' : 'text-rose-500';
-                    const animClass = (lastPlacedOrMovedIndex === i && !gameOver) ? 'pop-in' : '';
-                    mark.className = `${colorClass} ${animClass} pointer-events-none`;
+                    mark.className = `${colorClass} pointer-events-none inline-block`;
                     mark.textContent = val;
                     btn.appendChild(mark);
+                    if (lastPlacedOrMovedIndex === i && pendingAnimType) {
+                        animatedMark = mark;
+                    }
                 } else if (isValidTarget) {
                     const dot = document.createElement('span');
                     dot.className = 'w-3.5 h-3.5 rounded-full bg-emerald-400/80 pointer-events-none';
                     btn.appendChild(dot);
+                    validDots.push(dot);
                 }
 
                 boardEl.appendChild(btn);
             }
+
+            if (typeof window.gsap !== 'undefined') {
+                if (animatedMark && pendingAnimType === 'slide' && pendingSlideFrom !== null) {
+                    const cells = boardEl.children;
+                    const fromRect = cells[pendingSlideFrom]?.getBoundingClientRect();
+                    const toRect = cells[lastPlacedOrMovedIndex]?.getBoundingClientRect();
+                    if (fromRect && toRect) {
+                        const dx = fromRect.left - toRect.left;
+                        const dy = fromRect.top - toRect.top;
+                        window.gsap.fromTo(
+                            animatedMark,
+                            { x: dx, y: dy, scale: 1.12 },
+                            { x: 0, y: 0, scale: 1, duration: animDuration(0.28), ease: 'power3.out', clearProps: 'transform' }
+                        );
+                    }
+                } else if (animatedMark && pendingAnimType === 'place') {
+                    window.gsap.fromTo(
+                        animatedMark,
+                        { scale: 0.35, autoAlpha: 0, rotation: -12 },
+                        { scale: 1, autoAlpha: 1, rotation: 0, duration: animDuration(0.32), ease: 'back.out(1.8)', clearProps: 'transform,opacity,visibility' }
+                    );
+                }
+
+                if (validDots.length > 0 && !prefersReducedMotion) {
+                    window.gsap.fromTo(
+                        validDots,
+                        { scale: 0.65, autoAlpha: 0.55 },
+                        { scale: 1.15, autoAlpha: 1, duration: 0.6, repeat: -1, yoyo: true, stagger: 0.05, ease: 'sine.inOut' }
+                    );
+                }
+
+                if (winCells.length > 0) {
+                    window.gsap.fromTo(
+                        winCells,
+                        { scale: 0.94 },
+                        { scale: 1.05, duration: animDuration(0.35), stagger: 0.08, repeat: 3, yoyo: true, ease: 'power2.inOut', clearProps: 'transform' }
+                    );
+                }
+            }
+
+            pendingAnimType = null;
+            pendingSlideFrom = null;
         }
 
         /**
@@ -1615,6 +1717,7 @@
         // Inisialisasi permainan saat halaman selesai dimuat
         updateAiLabel();
         renderUI();
+        animateBoardIntro();
         updateEvaluationBar();
     </script>
 </body>
