@@ -13,8 +13,152 @@ mm.add('(prefers-reduced-motion: reduce)', () => {
   };
 });
 
-function animDuration(seconds: number): number {
+export function animDuration(seconds: number): number {
   return prefersReducedMotion ? 0 : seconds;
+}
+
+export function isReducedMotion(): boolean {
+  return prefersReducedMotion;
+}
+
+export function animateBoardIntro(boardEl: HTMLElement): void {
+  const cells = boardEl.children;
+  if (cells.length === 0) return;
+  gsap.from(cells, {
+    scale: 0.92,
+    autoAlpha: 0,
+    duration: animDuration(0.26),
+    stagger: { amount: 0.12, from: 'center' },
+    ease: 'power3.out',
+    clearProps: 'transform,opacity,visibility',
+  });
+}
+
+export function animateToast(toastEl: HTMLElement): void {
+  gsap.fromTo(
+    toastEl,
+    { y: -6, scale: 0.97, autoAlpha: 0 },
+    {
+      y: 0,
+      scale: 1,
+      autoAlpha: 1,
+      duration: animDuration(0.2),
+      ease: 'power3.out',
+      clearProps: 'transform',
+    },
+  );
+}
+
+export function animateCellShake(cellEl: Element): void {
+  gsap.fromTo(
+    cellEl,
+    { x: -6 },
+    {
+      x: 6,
+      duration: animDuration(0.055),
+      repeat: 5,
+      yoyo: true,
+      ease: 'power1.inOut',
+      clearProps: 'x',
+    },
+  );
+}
+
+export function animateBoardUpdates(params: {
+  boardEl: HTMLElement;
+  animatedMark: HTMLElement | null;
+  animType: 'place' | 'slide' | null;
+  slideFrom: number | null;
+  slideTo: number | null;
+  validDots: HTMLElement[];
+  winCells: HTMLElement[];
+}): void {
+  const {
+    boardEl,
+    animatedMark,
+    animType,
+    slideFrom,
+    slideTo,
+    validDots,
+    winCells,
+  } = params;
+
+  if (
+    animatedMark &&
+    animType === 'slide' &&
+    slideFrom !== null &&
+    slideTo !== null
+  ) {
+    const cells = boardEl.children;
+    const fromRect = cells[slideFrom]?.getBoundingClientRect();
+    const toRect = cells[slideTo]?.getBoundingClientRect();
+    if (fromRect && toRect) {
+      const dx = fromRect.left - toRect.left;
+      const dy = fromRect.top - toRect.top;
+      gsap.fromTo(
+        animatedMark,
+        { x: dx, y: dy, scale: 1.06 },
+        {
+          x: 0,
+          y: 0,
+          scale: 1,
+          duration: animDuration(0.22),
+          ease: 'power3.out',
+          clearProps: 'transform',
+        },
+      );
+    }
+  } else if (animatedMark && animType === 'place') {
+    gsap.fromTo(
+      animatedMark,
+      { scale: 0.86, autoAlpha: 0 },
+      {
+        scale: 1,
+        autoAlpha: 1,
+        duration: animDuration(0.19),
+        ease: 'power3.out',
+        clearProps: 'transform,opacity,visibility',
+      },
+    );
+  }
+
+  if (validDots.length > 0 && !isReducedMotion()) {
+    gsap.fromTo(
+      validDots,
+      { scale: 0.82, autoAlpha: 0 },
+      {
+        scale: 1,
+        autoAlpha: 1,
+        duration: 0.16,
+        stagger: 0.025,
+        ease: 'power2.out',
+      },
+    );
+    gsap.to(validDots, {
+      scale: 1.08,
+      delay: 0.18,
+      duration: 0.7,
+      repeat: -1,
+      yoyo: true,
+      ease: 'sine.inOut',
+    });
+  }
+
+  if (winCells.length > 0) {
+    gsap.fromTo(
+      winCells,
+      { scale: 0.96 },
+      {
+        scale: 1.04,
+        duration: animDuration(0.26),
+        stagger: 0.06,
+        repeat: 3,
+        yoyo: true,
+        ease: 'power2.inOut',
+        clearProps: 'transform',
+      },
+    );
+  }
 }
 
 export function resetWinFx(): void {
@@ -35,21 +179,22 @@ function showFxBanner(text: string, isWin: boolean): void {
 
   gsap.fromTo(
     banner,
-    { y: -24, scale: 0.8, autoAlpha: 0 },
+    { y: -14, scale: 0.94, autoAlpha: 0 },
     {
       y: 0,
       scale: 1,
       autoAlpha: 1,
-      duration: animDuration(0.35),
-      ease: 'back.out(1.7)',
+      duration: animDuration(0.24),
+      ease: 'power3.out',
       clearProps: 'transform',
     },
   );
   gsap.to(banner, {
     autoAlpha: 0,
-    y: -12,
-    delay: 2.6,
-    duration: animDuration(0.35),
+    y: -10,
+    delay: 2.5,
+    duration: animDuration(0.22),
+    ease: 'power2.out',
     onComplete: () => banner.classList.add('hidden'),
   });
 }

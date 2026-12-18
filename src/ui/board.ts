@@ -6,7 +6,11 @@ import type {
   GameMode,
   Player,
 } from '../types/game';
-import { triggerEndgameFx } from './fx';
+import {
+  animateBoardUpdates,
+  animateToast,
+  triggerEndgameFx,
+} from './fx';
 
 export interface UiState {
   gameMode: GameMode;
@@ -20,6 +24,8 @@ export interface UiState {
   validMoves: number[];
   winningLine: number[];
   lastPlacedOrMovedIndex: number | null;
+  pendingAnimType: 'place' | 'slide' | null;
+  pendingSlideFrom: number | null;
   lastShakeIndex: number | null;
   isBreakingLoop: boolean;
   lanRoomCode: string | null;
@@ -43,6 +49,7 @@ export function showToast(message: string): void {
   if (!toast) return;
   toast.textContent = message;
   toast.classList.remove('hidden');
+  animateToast(toast);
 
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
@@ -181,6 +188,10 @@ export function renderBoard(
   const boardEl = getEl<HTMLDivElement>('board');
   boardEl.innerHTML = '';
 
+  let animatedMark: HTMLElement | null = null;
+  const winCells: HTMLElement[] = [];
+  const validDots: HTMLElement[] = [];
+
   for (let i = 0; i < 9; i++) {
     const val = state.board[i];
     const isSelected = state.selectedIndex === i;
@@ -199,14 +210,15 @@ export function renderBoard(
     if (isWinCell) {
       baseClasses +=
         val === 'X'
-          ? 'bg-indigo-100 border-indigo-500 text-indigo-600 winning-cell shadow-md '
-          : 'bg-rose-100 border-rose-500 text-rose-500 winning-cell shadow-md ';
+          ? 'bg-indigo-100 border-indigo-500 text-indigo-600 shadow-md '
+          : 'bg-rose-100 border-rose-500 text-rose-500 shadow-md ';
+      winCells.push(btn);
     } else if (isSelected) {
       baseClasses +=
         'bg-slate-50 border-slate-900 ring-2 ring-slate-900 ring-offset-2 scale-[1.03] shadow-md ';
     } else if (isValidTarget) {
       baseClasses +=
-        'bg-emerald-50 border-emerald-400 hover:bg-emerald-100 valid-target cursor-pointer ';
+        'bg-emerald-50 border-emerald-400 hover:bg-emerald-100 cursor-pointer ';
     } else if (val !== null) {
       baseClasses +=
         'bg-slate-50/90 border-slate-200 hover:border-slate-300 cursor-pointer ';
@@ -216,7 +228,7 @@ export function renderBoard(
     }
 
     if (isShaking) {
-      baseClasses += 'shake-error border-amber-400 bg-amber-50 ';
+      baseClasses += 'border-amber-400 bg-amber-50 ';
     }
 
     btn.className = baseClasses;
@@ -230,20 +242,35 @@ export function renderBoard(
     if (val === 'X' || val === 'O') {
       const mark = document.createElement('span');
       const colorClass = val === 'X' ? 'text-indigo-600' : 'text-rose-500';
-      const animClass =
-        state.lastPlacedOrMovedIndex === i && !state.gameOver ? 'pop-in' : '';
-      mark.className = `${colorClass} ${animClass} pointer-events-none`;
+      mark.className = `${colorClass} pointer-events-none inline-block`;
       mark.textContent = val;
       btn.appendChild(mark);
+      if (state.lastPlacedOrMovedIndex === i && state.pendingAnimType) {
+        animatedMark = mark;
+      }
     } else if (isValidTarget) {
       const dot = document.createElement('span');
       dot.className =
         'w-3.5 h-3.5 rounded-full bg-emerald-400/80 pointer-events-none';
       btn.appendChild(dot);
+      validDots.push(dot);
     }
 
     boardEl.appendChild(btn);
   }
+
+  animateBoardUpdates({
+    boardEl,
+    animatedMark,
+    animType: state.pendingAnimType,
+    slideFrom: state.pendingSlideFrom,
+    slideTo: state.lastPlacedOrMovedIndex,
+    validDots,
+    winCells,
+  });
+
+  state.pendingAnimType = null;
+  state.pendingSlideFrom = null;
 }
 
 export function renderUI(

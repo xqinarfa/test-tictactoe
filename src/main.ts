@@ -23,7 +23,7 @@ import {
   updateModeControls,
   type UiState,
 } from './ui/board';
-import { resetWinFx } from './ui/fx';
+import { animateBoardIntro, animateCellShake, resetWinFx } from './ui/fx';
 import { AiWorkerClient } from './worker/aiClient';
 
 const aiClient = new AiWorkerClient();
@@ -40,6 +40,8 @@ const state: UiState = {
   validMoves: [],
   winningLine: [],
   lastPlacedOrMovedIndex: null,
+  pendingAnimType: null,
+  pendingSlideFrom: null,
   lastShakeIndex: null,
   isBreakingLoop: false,
   lanRoomCode: null,
@@ -131,6 +133,8 @@ const lanClient = new LanClient({
 function triggerCellShake(index: number): void {
   state.lastShakeIndex = index;
   renderBoard(state, handleCellClick);
+  const btn = document.querySelectorAll('#board > button')[index];
+  if (btn) animateCellShake(btn);
   setTimeout(() => {
     if (state.lastShakeIndex === index) {
       state.lastShakeIndex = null;
@@ -159,6 +163,8 @@ function executePlacement(index: number, player: Player): void {
   }
   state.board[index] = player;
   state.lastPlacedOrMovedIndex = index;
+  state.pendingAnimType = 'place';
+  state.pendingSlideFrom = null;
   state.selectedIndex = null;
   state.validMoves = [];
   finalizeTurn(player);
@@ -176,6 +182,8 @@ function executeSlide(fromIndex: number, toIndex: number, player: Player): void 
   state.board[fromIndex] = null;
   state.board[toIndex] = player;
   state.lastPlacedOrMovedIndex = toIndex;
+  state.pendingAnimType = 'slide';
+  state.pendingSlideFrom = fromIndex;
   state.selectedIndex = null;
   state.validMoves = [];
   finalizeTurn(player);
@@ -487,4 +495,6 @@ function bindEvents(): void {
 bindEvents();
 updateModeControls(state);
 renderUI(state, handleCellClick);
+const boardEl = document.getElementById('board');
+if (boardEl) animateBoardIntro(boardEl);
 void requestEvaluationUpdate();

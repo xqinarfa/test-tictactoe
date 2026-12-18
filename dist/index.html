@@ -14,6 +14,11 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     
     <style>
+        :root {
+            --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+            --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+        }
+
         /* Pengaturan font dasar */
         body {
             font-family: 'Inter', sans-serif;
@@ -22,82 +27,26 @@
             -webkit-tap-highlight-color: transparent;
         }
 
-        /* Animasi muncul untuk tanda baru (X atau O) */
-        @keyframes popIn {
-            0% {
-                transform: scale(0.5);
-                opacity: 0;
-            }
-            70% {
-                transform: scale(1.08);
-            }
-            100% {
-                transform: scale(1);
-                opacity: 1;
-            }
-        }
-
-        .pop-in {
-            animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
-        }
-
-        /* Animasi sorotan kotak tujuan yang valid */
-        @keyframes validPulse {
-            0%, 100% {
-                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35);
-            }
-            50% {
-                box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
-            }
-        }
-
-        .valid-target {
-            animation: validPulse 1.5s infinite ease-in-out;
-        }
-
-        /* Animasi sorotan kotak pemenang */
-        @keyframes winGlow {
-            0%, 100% {
-                transform: scale(1);
-            }
-            50% {
-                transform: scale(1.04);
-            }
-        }
-
-        .winning-cell {
-            animation: winGlow 0.9s infinite ease-in-out;
-        }
-
-        /* Animasi shake saat bidak terblokir diklik */
-        @keyframes shake {
-            0%, 100% { transform: translateX(0); }
-            20%, 60% { transform: translateX(-4px); }
-            40%, 80% { transform: translateX(4px); }
-        }
-
-        .shake-error {
-            animation: shake 0.35s ease-in-out;
-        }
-
-        /* Transisi halus pada tombol sel */
+        /* Transisi halus pada tombol sel (Emil: spesifik & snappy ease-out) */
         .cell-btn {
-            transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+            transition: background-color 160ms var(--ease-out), transform 140ms var(--ease-out), box-shadow 180ms var(--ease-out), border-color 160ms var(--ease-out);
         }
 
         .cell-btn:active:not(:disabled) {
-            transform: scale(0.96);
+            transform: scale(0.97);
         }
 
         button:not(:disabled) {
             cursor: pointer;
+            transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out), opacity 160ms var(--ease-out);
+        }
+
+        button:not(:disabled):active {
+            transform: scale(0.97);
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .pop-in, .valid-target, .winning-cell, .shake-error {
-                animation: none;
-            }
-            .cell-btn {
+            .cell-btn, button:not(:disabled) {
                 transition: none;
             }
         }
@@ -499,8 +448,8 @@
             if (typeof window.gsap !== 'undefined') {
                 window.gsap.fromTo(
                     toast,
-                    { y: -8, autoAlpha: 0 },
-                    { y: 0, autoAlpha: 1, duration: animDuration(0.22), ease: 'power2.out', clearProps: 'transform' }
+                    { y: -6, scale: 0.97, autoAlpha: 0 },
+                    { y: 0, scale: 1, autoAlpha: 1, duration: animDuration(0.2), ease: 'power3.out', clearProps: 'transform' }
                 );
             }
 
@@ -1433,11 +1382,11 @@
         function animateBoardIntro() {
             if (typeof window.gsap === 'undefined') return;
             window.gsap.from('#board > button', {
-                scale: 0.88,
+                scale: 0.92,
                 autoAlpha: 0,
-                duration: animDuration(0.35),
-                stagger: { amount: 0.18, from: 'center' },
-                ease: 'back.out(1.4)',
+                duration: animDuration(0.26),
+                stagger: { amount: 0.12, from: 'center' },
+                ease: 'power3.out',
                 clearProps: 'transform,opacity,visibility',
             });
         }
@@ -1524,31 +1473,39 @@
                         const dy = fromRect.top - toRect.top;
                         window.gsap.fromTo(
                             animatedMark,
-                            { x: dx, y: dy, scale: 1.12 },
-                            { x: 0, y: 0, scale: 1, duration: animDuration(0.28), ease: 'power3.out', clearProps: 'transform' }
+                            { x: dx, y: dy, scale: 1.06 },
+                            { x: 0, y: 0, scale: 1, duration: animDuration(0.22), ease: 'power3.out', clearProps: 'transform' }
                         );
                     }
                 } else if (animatedMark && pendingAnimType === 'place') {
                     window.gsap.fromTo(
                         animatedMark,
-                        { scale: 0.35, autoAlpha: 0, rotation: -12 },
-                        { scale: 1, autoAlpha: 1, rotation: 0, duration: animDuration(0.32), ease: 'back.out(1.8)', clearProps: 'transform,opacity,visibility' }
+                        { scale: 0.86, autoAlpha: 0 },
+                        { scale: 1, autoAlpha: 1, duration: animDuration(0.19), ease: 'power3.out', clearProps: 'transform,opacity,visibility' }
                     );
                 }
 
                 if (validDots.length > 0 && !prefersReducedMotion) {
                     window.gsap.fromTo(
                         validDots,
-                        { scale: 0.65, autoAlpha: 0.55 },
-                        { scale: 1.15, autoAlpha: 1, duration: 0.6, repeat: -1, yoyo: true, stagger: 0.05, ease: 'sine.inOut' }
+                        { scale: 0.82, autoAlpha: 0 },
+                        { scale: 1, autoAlpha: 1, duration: 0.16, stagger: 0.025, ease: 'power2.out' }
                     );
+                    window.gsap.to(validDots, {
+                        scale: 1.08,
+                        delay: 0.18,
+                        duration: 0.7,
+                        repeat: -1,
+                        yoyo: true,
+                        ease: 'sine.inOut',
+                    });
                 }
 
                 if (winCells.length > 0) {
                     window.gsap.fromTo(
                         winCells,
-                        { scale: 0.94 },
-                        { scale: 1.05, duration: animDuration(0.35), stagger: 0.08, repeat: 3, yoyo: true, ease: 'power2.inOut', clearProps: 'transform' }
+                        { scale: 0.96 },
+                        { scale: 1.04, duration: animDuration(0.26), stagger: 0.06, repeat: 3, yoyo: true, ease: 'power2.inOut', clearProps: 'transform' }
                     );
                 }
             }
@@ -1575,14 +1532,15 @@
             if (typeof window.gsap !== 'undefined') {
                 window.gsap.fromTo(
                     banner,
-                    { y: -24, scale: 0.8, autoAlpha: 0 },
-                    { y: 0, scale: 1, autoAlpha: 1, duration: animDuration(0.35), ease: 'back.out(1.7)', clearProps: 'transform' }
+                    { y: -14, scale: 0.94, autoAlpha: 0 },
+                    { y: 0, scale: 1, autoAlpha: 1, duration: animDuration(0.24), ease: 'power3.out', clearProps: 'transform' }
                 );
                 window.gsap.to(banner, {
                     autoAlpha: 0,
-                    y: -12,
-                    delay: 2.6,
-                    duration: animDuration(0.35),
+                    y: -10,
+                    delay: 2.5,
+                    duration: animDuration(0.22),
+                    ease: 'power2.out',
                     onComplete: () => banner.classList.add('hidden'),
                 });
             }
