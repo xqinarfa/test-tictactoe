@@ -144,6 +144,7 @@ export function Board({
 
     return () => {
       gsap.killTweensOf(validDots);
+      gsap.set(validDots, { clearProps: 'transform,opacity,visibility' });
     };
   }, [validMoves]);
 
@@ -269,6 +270,7 @@ export function Board({
 
                 {val ? (
                   <span
+                    key={`piece-${val}`}
                     ref={(el) => {
                       markRefs.current[i] = el;
                     }}
@@ -278,6 +280,7 @@ export function Board({
                   </span>
                 ) : isValidTarget ? (
                   <span
+                    key="valid-dot"
                     ref={(el) => {
                       dotRefs.current[i] = el;
                     }}
@@ -286,6 +289,7 @@ export function Board({
                   />
                 ) : (
                   <span
+                    key="empty-dot"
                     className="w-1.5 h-1.5 rounded-full pointer-events-none opacity-45"
                     style={{ backgroundColor: 'var(--rail)' }}
                   />

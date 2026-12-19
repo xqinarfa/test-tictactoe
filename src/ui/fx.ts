@@ -95,6 +95,7 @@ export function animateBoardUpdates(params: {
     if (fromRect && toRect) {
       const dx = fromRect.left - toRect.left;
       const dy = fromRect.top - toRect.top;
+      gsap.killTweensOf(animatedMark);
       gsap.fromTo(
         animatedMark,
         { x: dx, y: dy, scale: 1.06 },
