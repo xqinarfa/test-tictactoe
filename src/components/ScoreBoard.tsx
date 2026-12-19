@@ -12,6 +12,42 @@ interface ScoreBoardProps {
   labelO: string;
 }
 
+function PiecePips({
+  count,
+  color,
+}: {
+  count: number;
+  color: string;
+}) {
+  return (
+    <div
+      className="flex items-center gap-1.5 mt-2"
+      aria-label={`${count} dari 3 bidak terpasang`}
+    >
+      {[0, 1, 2].map((pip) => {
+        const filled = pip < count;
+        return (
+          <span
+            key={pip}
+            className="w-2.5 h-2.5 rounded-full transition-[background-color,transform] duration-200"
+            style={{
+              backgroundColor: filled ? color : 'transparent',
+              border: filled ? `1.5px solid ${color}` : '1.5px solid var(--rail)',
+              transform: filled ? 'scale(1)' : 'scale(0.9)',
+            }}
+          />
+        );
+      })}
+      <span
+        className="font-mono-data text-[10px] font-semibold ml-0.5"
+        style={{ color: 'var(--ink-muted)' }}
+      >
+        {count}/3
+      </span>
+    </div>
+  );
+}
+
 export function ScoreBoard({
   currentPlayer,
   gameOver,
@@ -23,55 +59,81 @@ export function ScoreBoard({
   labelX,
   labelO,
 }: ScoreBoardProps) {
-  const baseCard =
-    'bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 shadow-sm transition-[border-color,opacity,box-shadow] duration-200 flex items-center justify-between gap-2 min-w-0';
-
-  const cardXClass = !gameOver
-    ? currentPlayer === 'X'
-      ? `${baseCard} border-indigo-500 dark:border-indigo-400`
-      : `${baseCard} border-transparent opacity-75`
-    : `${baseCard} border-slate-200 dark:border-slate-800`;
-
-  const cardOClass = !gameOver
-    ? currentPlayer === 'O'
-      ? `${baseCard} border-rose-500 dark:border-rose-400`
-      : `${baseCard} border-transparent opacity-75`
-    : `${baseCard} border-slate-200 dark:border-slate-800`;
+  const isXActive = !gameOver && currentPlayer === 'X';
+  const isOActive = !gameOver && currentPlayer === 'O';
 
   return (
-    <section className="grid grid-cols-2 gap-3">
-      <div id="card-x" className={cardXClass}>
+    <section className="grid grid-cols-2 gap-3" aria-label="Papan Skor">
+      <div
+        id="card-x"
+        className="desk-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-2 min-w-0 transition-[box-shadow,opacity,border-color] duration-200"
+        style={{
+          border: `2px solid ${isXActive ? 'var(--x)' : 'transparent'}`,
+          opacity: !gameOver && !isXActive ? 0.68 : 1,
+        }}
+      >
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="shrink-0 w-2.5 h-2.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />
-            <span className="truncate text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span
+              className="shrink-0 w-2.5 h-2.5 rounded-full"
+              style={{ backgroundColor: 'var(--x)' }}
+            />
+            <span
+              className="truncate text-xs font-extrabold tracking-[-0.01em]"
+              style={{ color: 'var(--ink)' }}
+            >
               {titleX}
             </span>
           </div>
-          <p className="truncate text-xs text-slate-400 mt-0.5">{labelX}</p>
-          <p className="text-[11px] font-semibold tabular-nums text-indigo-500 dark:text-indigo-400 mt-1">
-            Bidak: {countX} / 3
+          <p
+            className="truncate text-[11px] font-medium mt-0.5"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            {labelX}
           </p>
+          <PiecePips count={countX} color="var(--x)" />
         </div>
-        <span className="shrink-0 text-3xl font-extrabold tabular-nums text-indigo-600 dark:text-indigo-400">
+        <span
+          className="font-mono-data shrink-0 text-3xl font-bold leading-none"
+          style={{ color: 'var(--x)' }}
+        >
           {scores.X}
         </span>
       </div>
 
-      <div id="card-o" className={cardOClass}>
+      <div
+        id="card-o"
+        className="desk-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-2 min-w-0 transition-[box-shadow,opacity,border-color] duration-200"
+        style={{
+          border: `2px solid ${isOActive ? 'var(--o)' : 'transparent'}`,
+          opacity: !gameOver && !isOActive ? 0.68 : 1,
+        }}
+      >
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="shrink-0 w-2.5 h-2.5 rounded-full bg-rose-500 dark:bg-rose-400" />
-            <span className="truncate text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span
+              className="shrink-0 w-2.5 h-2.5 rounded-full"
+              style={{ backgroundColor: 'var(--o)' }}
+            />
+            <span
+              className="truncate text-xs font-extrabold tracking-[-0.01em]"
+              style={{ color: 'var(--ink)' }}
+            >
               {titleO}
             </span>
           </div>
-          <p className="truncate text-xs text-slate-400 mt-0.5">{labelO}</p>
-          <p className="text-[11px] font-semibold tabular-nums text-rose-500 dark:text-rose-400 mt-1">
-            Bidak: {countO} / 3
+          <p
+            className="truncate text-[11px] font-medium mt-0.5"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            {labelO}
           </p>
+          <PiecePips count={countO} color="var(--o)" />
         </div>
-        <span className="shrink-0 text-3xl font-extrabold tabular-nums text-rose-500 dark:text-rose-400">
+        <span
+          className="font-mono-data shrink-0 text-3xl font-bold leading-none"
+          style={{ color: 'var(--o)' }}
+        >
           {scores.O}
         </span>
       </div>

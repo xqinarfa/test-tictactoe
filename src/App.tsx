@@ -9,7 +9,7 @@ import { LeaderboardModal } from './components/LeaderboardModal';
 import { ModeSelector } from './components/ModeSelector';
 import { OnlinePanel } from './components/OnlinePanel';
 import { ScoreBoard } from './components/ScoreBoard';
-import { StatusBar } from './components/StatusBar';
+import { StatusBar, type PhaseTone } from './components/StatusBar';
 import { MAX_PIECES_PER_PLAYER, countPieces } from './engine/rules';
 import { useGame } from './hooks/useGame';
 import { useTheme } from './hooks/useTheme';
@@ -31,14 +31,14 @@ export function App() {
   let titleX = 'Pemain X';
   let titleO = 'Pemain O';
   let labelX = 'Kamu';
-  let labelO = 'GM AI (Hikaru/Gukesh)';
+  let labelO = 'GM AI';
   let evalLabelX = 'X (Kamu)';
   let evalLabelO = 'O (Mesin)';
 
   if (game.gameMode === 'ai') {
     if (game.aiDifficulty === 'easy') labelO = 'AI Santai';
     else if (game.aiDifficulty === 'medium') labelO = 'AI Menengah';
-    else labelO = 'GM AI (Hikaru/Gukesh)';
+    else labelO = 'GM AI';
   } else if (game.gameMode === 'pvp') {
     labelX = 'Pemain 1';
     labelO = 'Pemain 2';
@@ -51,15 +51,11 @@ export function App() {
     if (nameO) titleO = nameO;
 
     if (game.onlineRole === 'X') {
-      labelX = 'Kamu (X • Host)';
-      labelO = game.onlineOpponentConnected
-        ? 'Lawan (O)'
-        : 'Menunggu...';
+      labelX = 'Kamu • Host';
+      labelO = game.onlineOpponentConnected ? 'Lawan Online' : 'Menunggu...';
     } else if (game.onlineRole === 'O') {
-      labelX = game.onlineOpponentConnected
-        ? 'Lawan (X • Host)'
-        : 'Menunggu...';
-      labelO = 'Kamu (O)';
+      labelX = game.onlineOpponentConnected ? 'Lawan • Host' : 'Menunggu...';
+      labelO = 'Kamu Online';
     } else {
       labelX = 'Pemain 1 (X)';
       labelO = 'Pemain 2 (O)';
@@ -69,29 +65,25 @@ export function App() {
   }
 
   let phaseLabel = 'Fase Penempatan';
-  let phaseBadgeClass =
-    'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300';
-  let statusText = 'Giliranmu (X): Pilih kotak kosong';
+  let phaseTone: PhaseTone = 'indigo';
+  let statusText = 'Giliranmu (X): Pilih kotak kosong.';
 
   if (game.gameMode === 'online' && !game.onlineRoomCode) {
-    phaseLabel = 'Mode Online (Firebase)';
-    phaseBadgeClass =
-      'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
+    phaseLabel = 'Mode Online';
+    phaseTone = 'neutral';
     statusText = 'Isi nickname, lalu buat atau gabung room 4 huruf.';
   } else if (game.gameMode === 'online' && !game.onlineOpponentConnected) {
     phaseLabel = `Room ${game.onlineRoomCode}`;
-    phaseBadgeClass =
-      'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 animate-pulse';
-    statusText = 'Bagikan kode room ke temanmu untuk mulai bermain.';
+    phaseTone = 'amber';
+    statusText = 'Bagikan kode room ke temanmu untuk mulai duel.';
   } else if (game.gameOver && game.winner) {
-    phaseLabel = 'Permainan Selesai';
-    phaseBadgeClass =
-      'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300';
+    phaseLabel = 'Selesai';
+    phaseTone = 'emerald';
     if (game.gameMode === 'ai') {
       statusText =
         game.winner === 'X'
-          ? '🎉 Luar biasa! Kamu berhasil mengalahkan AI!'
-          : '🤖 AI Menang! Coba strategi baru.';
+          ? 'Luar biasa! Kamu berhasil mengalahkan AI.'
+          : 'AI menang ronde ini. Coba strategi baru.';
     } else if (game.gameMode === 'online') {
       const winnerName =
         game.onlineNicknames[game.winner] || `Pemain ${game.winner}`;
@@ -104,16 +96,15 @@ export function App() {
           : '';
       statusText =
         game.winner === game.onlineRole
-          ? `🎉 ${winnerName} menang!${pointTag}`
-          : `${winnerName} (Lawan) menang!${pointTag}`;
+          ? `${winnerName} menang!${pointTag}`
+          : `${winnerName} menang.${pointTag}`;
     } else {
-      statusText = `🎉 Pemain ${game.winner} Menang!`;
+      statusText = `Pemain ${game.winner} menang ronde ini.`;
     }
   } else if (game.isAiThinking) {
     phaseLabel =
       game.aiDifficulty === 'gm' ? 'GM Thinking...' : 'AI Berpikir...';
-    phaseBadgeClass =
-      'bg-slate-900 dark:bg-slate-800 text-amber-400 dark:ring-1 dark:ring-amber-400/40 animate-pulse';
+    phaseTone = 'gm';
     statusText =
       game.aiDifficulty === 'gm'
         ? 'GM sedang menghitung variasi terbaik...'
@@ -121,9 +112,7 @@ export function App() {
   } else {
     const isSlidePhase = activePieceCount >= MAX_PIECES_PER_PLAYER;
     phaseLabel = isSlidePhase ? 'Fase Geser' : 'Fase Penempatan';
-    phaseBadgeClass = isSlidePhase
-      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
-      : 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300';
+    phaseTone = isSlidePhase ? 'emerald' : 'indigo';
 
     const isMyOnlineTurn =
       game.gameMode === 'online' && game.currentPlayer === game.onlineRole;
@@ -137,11 +126,11 @@ export function App() {
           : `Giliran ${game.currentPlayer}`;
 
       if (!isSlidePhase) {
-        statusText = `${playerLabel}: Pilih kotak kosong`;
+        statusText = `${playerLabel}: pilih kotak kosong.`;
       } else if (game.selectedIndex !== null) {
-        statusText = `${playerLabel}: Pilih kotak hijau tujuan geser`;
+        statusText = `${playerLabel}: geser ke kotak hijau yang terhubung.`;
       } else {
-        statusText = `${playerLabel}: Pilih bidakmu untuk digeser`;
+        statusText = `${playerLabel}: pilih bidakmu untuk digeser.`;
       }
     }
   }
@@ -153,7 +142,7 @@ export function App() {
     game.aiDifficulty === 'gm';
 
   return (
-    <>
+    <div className="min-h-screen w-full px-4 py-5 sm:px-6 sm:py-7 lg:py-9 flex flex-col items-center justify-center">
       <FxOverlay />
       <LeaderboardModal
         isOpen={isLeaderboardOpen}
@@ -166,79 +155,122 @@ export function App() {
         error={game.leaderboardError}
         onRefresh={() => void game.refreshLeaderboard()}
       />
-      <main className="w-full max-w-md mx-auto flex flex-col gap-5 sm:gap-6">
+
+      <div className="w-full max-w-md lg:max-w-[920px] flex flex-col gap-5 lg:gap-7">
         <Header
           isDark={isDark}
           onToggleTheme={toggleTheme}
           onOpenLeaderboard={handleOpenLeaderboard}
         />
 
-        <ModeSelector mode={game.gameMode} onChange={game.setGameMode} />
+        <main className="game-layout">
+          {/* Desk Kontrol (Atas di HP, Kanan di Desktop) */}
+          <aside className="layout-desk space-y-3" aria-label="Panel Kendali Pertandingan">
+            <ModeSelector mode={game.gameMode} onChange={game.setGameMode} />
 
-        {game.gameMode === 'online' && (
-          <OnlinePanel
-            nickname={game.nickname}
-            onNicknameChange={game.setNickname}
-            roomCode={game.onlineRoomCode}
-            role={game.onlineRole}
-            opponentConnected={game.onlineOpponentConnected}
-            statusLabel={game.onlineStatusLabel}
-            statusTone={game.onlineStatusTone}
-            onCreateRoom={() => void game.createOnlineRoom()}
-            onJoinRoom={(code) => void game.joinOnlineRoom(code)}
-            onLeaveRoom={() => void game.leaveOnlineRoom()}
-            onCopyCode={game.copyOnlineRoomCode}
-          />
-        )}
+            {game.gameMode === 'ai' && (
+              <DifficultySelector
+                difficulty={game.aiDifficulty}
+                onChange={game.setAiDifficulty}
+              />
+            )}
 
-        {game.gameMode === 'ai' && (
-          <DifficultySelector
-            difficulty={game.aiDifficulty}
-            onChange={game.setAiDifficulty}
-          />
-        )}
+            {game.gameMode === 'online' && (
+              <OnlinePanel
+                nickname={game.nickname}
+                onNicknameChange={game.setNickname}
+                roomCode={game.onlineRoomCode}
+                role={game.onlineRole}
+                opponentConnected={game.onlineOpponentConnected}
+                statusLabel={game.onlineStatusLabel}
+                statusTone={game.onlineStatusTone}
+                onCreateRoom={() => void game.createOnlineRoom()}
+                onJoinRoom={(code) => void game.joinOnlineRoom(code)}
+                onLeaveRoom={() => void game.leaveOnlineRoom()}
+                onCopyCode={game.copyOnlineRoomCode}
+              />
+            )}
 
-        <ScoreBoard
-          currentPlayer={game.currentPlayer}
-          gameOver={game.gameOver}
-          scores={game.scores}
-          countX={countX}
-          countO={countO}
-          titleX={titleX}
-          titleO={titleO}
-          labelX={labelX}
-          labelO={labelO}
-        />
+            <ScoreBoard
+              currentPlayer={game.currentPlayer}
+              gameOver={game.gameOver}
+              scores={game.scores}
+              countX={countX}
+              countO={countO}
+              titleX={titleX}
+              titleO={titleO}
+              labelX={labelX}
+              labelO={labelO}
+            />
 
-        <StatusBar
-          phaseLabel={phaseLabel}
-          phaseBadgeClass={phaseBadgeClass}
-          showLoopBadge={showLoopBadge}
-          statusText={statusText}
-          toast={game.toast}
-        />
+            <StatusBar
+              phaseLabel={phaseLabel}
+              phaseTone={phaseTone}
+              showLoopBadge={showLoopBadge}
+              statusText={statusText}
+              toast={game.toast}
+            />
+          </aside>
 
-        <EvalBar
-          evalResult={game.evalResult}
-          labelX={evalLabelX}
-          labelO={evalLabelO}
-        />
+          {/* Papan Permainan (Tengah di HP, Kiri Utama di Desktop) */}
+          <section className="layout-board space-y-4" aria-label="Papan Permainan">
+            <Board
+              board={game.board}
+              selectedIndex={game.selectedIndex}
+              validMoves={game.validMoves}
+              winningLine={game.winningLine}
+              animTrigger={game.animTrigger}
+              shakeTrigger={game.shakeTrigger}
+              onCellClick={game.handleCellClick}
+            />
 
-        <Board
-          board={game.board}
-          selectedIndex={game.selectedIndex}
-          validMoves={game.validMoves}
-          winningLine={game.winningLine}
-          animTrigger={game.animTrigger}
-          shakeTrigger={game.shakeTrigger}
-          onCellClick={game.handleCellClick}
-        />
+            <EvalBar
+              evalResult={game.evalResult}
+              labelX={evalLabelX}
+              labelO={evalLabelO}
+            />
 
-        <Controls
-          onResetBoard={game.resetBoard}
-          onResetScores={game.resetScores}
-        />
-      </main>
-    </>
+            <div
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[11px] font-semibold px-1"
+              style={{ color: 'var(--ink-muted)' }}
+            >
+              <div className="flex items-center gap-4">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="inline-block w-3 h-3 rounded"
+                    style={{
+                      backgroundColor: 'var(--valid-soft)',
+                      border: '1.5px solid var(--valid)',
+                    }}
+                  />
+                  Tujuan geser valid
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="inline-block w-3 h-3 rounded"
+                    style={{
+                      backgroundColor: 'var(--surface)',
+                      border: '2px solid var(--line-strong)',
+                    }}
+                  />
+                  Bidak terpilih
+                </span>
+              </div>
+              <span style={{ color: 'var(--ink-faint)' }}>
+                Maks 3 bidak · 1 langkah · 8 arah
+              </span>
+            </div>
+          </section>
+
+          {/* Tombol Aksi (Bawah di HP dekat ibu jari, Kanan Bawah di Desktop) */}
+          <div className="layout-controls">
+            <Controls
+              onResetBoard={game.resetBoard}
+              onResetScores={game.resetScores}
+            />
+          </div>
+        </main>
+      </div>
+    </div>
   );
 }

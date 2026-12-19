@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sliding Infinite Tic-Tac-Toe</title>
+    <title>Game Gabut CCMUK — Sliding Infinite Tic-Tac-Toe</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
     <script>
         (function () {
             try {
@@ -19,7 +19,15 @@
         })();
     </script>
 </head>
-<body class="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 select-none">
+<body class="min-h-screen antialiased select-none">
+    <!--
+      THESIS: Meja Taktik Klub — replaces generic white/slate SaaS cards with a tactile tabletop strategy board and 8-way geometric slide rails so the Three Men's Morris mechanic reads at a glance.
+      OWN-WORLD: Warm tournament stone (#f2ede3) in Light and charcoal felt (#111419) in Dark; Bricolage Grotesque display + JetBrains Mono data; Cobalt (#2355e0/#6392ff) X pucks vs Vermilion (#d93e2b/#ff705b) O pucks, Emerald slide rails, Amber GM/trophy accents, soft offset tabletop depth.
+      STORY: Players immediately see the 3x3 interconnected rail board, understand the 3-piece slide rule via live highlighted paths, compete against GM AI with chess evaluation or duel friends online with anti-farming rematch/revenge points.
+      FIRST VIEWPORT: Top minimal bar (trophy trigger, title, theme switch). On desktop, balanced 2-column split: Board Stage + EvalBar on the left; Match Desk (mode tabs, panel, chess-clock scorecards, status, controls) on the right. On mobile, crisp stacked single column.
+      FORM: Tactile Tabletop Club Board, candidate 5 of 7 grounded directions, seed key 24a9c876.
+      FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
+    -->
     <div id="root" class="w-full"></div>
     <script type="module" src="/src/main.tsx"></script>
 </body>

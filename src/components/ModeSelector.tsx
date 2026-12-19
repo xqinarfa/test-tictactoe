@@ -19,14 +19,14 @@ export function ModeSelector({ mode, onChange }: ModeSelectorProps) {
 
   return (
     <div
-      className="relative bg-slate-200/75 dark:bg-slate-800/80 p-1 rounded-xl"
+      className="desk-tray relative p-1.5 rounded-2xl"
       role="group"
       aria-label="Mode Permainan"
     >
       <div className="relative grid grid-cols-3">
         <span
           aria-hidden="true"
-          className="seg-pill pointer-events-none absolute inset-y-0 left-0 w-1/3 rounded-lg bg-white dark:bg-slate-700 shadow-sm"
+          className="seg-pill pointer-events-none absolute inset-y-0 left-0 w-1/3 rounded-xl"
           style={{ transform: `translateX(${activeIndex * 100}%)` }}
         />
         {MODES.map((item) => {
@@ -37,11 +37,8 @@ export function ModeSelector({ mode, onChange }: ModeSelectorProps) {
               type="button"
               onClick={() => onChange(item.id)}
               aria-pressed={isActive}
-              className={`relative z-10 min-h-[44px] py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-indigo-400 ${
-                isActive
-                  ? 'text-slate-900 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
+              className="relative z-10 min-h-[42px] py-2 px-2 rounded-xl text-xs sm:text-sm font-bold tracking-[-0.01em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
+              style={{ color: isActive ? 'var(--ink)' : 'var(--ink-muted)' }}
             >
               {item.label}
             </button>

@@ -23,17 +23,15 @@ export function DifficultySelector({
 
   return (
     <div
-      className="panel-enter relative bg-slate-200/55 dark:bg-slate-800/60 p-1 rounded-xl"
+      className="panel-enter desk-tray relative p-1 rounded-2xl"
       role="group"
       aria-label="Tingkat Kesulitan AI"
     >
       <div className="relative grid grid-cols-3">
         <span
           aria-hidden="true"
-          className={`seg-pill pointer-events-none absolute inset-y-0 left-0 w-1/3 rounded-lg shadow-sm ${
-            isGm
-              ? 'bg-slate-900 dark:bg-slate-950 ring-1 ring-amber-400/50'
-              : 'bg-white dark:bg-slate-700'
+          className={`seg-pill pointer-events-none absolute inset-y-0 left-0 w-1/3 rounded-xl ${
+            isGm ? 'seg-pill-gm' : ''
           }`}
           style={{ transform: `translateX(${activeIndex * 100}%)` }}
         />
@@ -45,13 +43,15 @@ export function DifficultySelector({
               type="button"
               onClick={() => onChange(level.id)}
               aria-pressed={isActive}
-              className={`relative z-10 py-2 px-2 rounded-lg text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-400 ${
-                isActive && level.id === 'gm'
-                  ? 'font-bold text-amber-400'
-                  : isActive
-                    ? 'font-semibold text-slate-900 dark:text-white'
-                    : 'font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
+              className="relative z-10 min-h-[38px] py-1.5 px-2 rounded-xl text-xs font-bold tracking-[-0.01em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--amber)]"
+              style={{
+                color:
+                  isActive && level.id === 'gm'
+                    ? '#f5b83d'
+                    : isActive
+                      ? 'var(--ink)'
+                      : 'var(--ink-muted)',
+              }}
             >
               {level.label}
             </button>

@@ -10,21 +10,22 @@ export function Header({
   onOpenLeaderboard,
 }: HeaderProps) {
   return (
-    <header className="relative text-center space-y-1.5">
+    <header className="w-full flex items-center justify-between gap-3">
       <button
         id="leaderboard-open-btn"
         type="button"
         onClick={onOpenLeaderboard}
         aria-label="Buka progres dan leaderboard"
         title="Progres & Leaderboard"
-        className="hover-surface absolute left-0 top-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-amber-500 dark:text-amber-400 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-400"
+        className="desk-card btn-ghost-hover inline-flex items-center gap-2 h-11 px-3.5 rounded-2xl shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--amber)]"
+        style={{ color: 'var(--amber)' }}
       >
         <svg
           className="w-5 h-5"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
@@ -36,7 +37,22 @@ export function Header({
           <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
           <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
         </svg>
+        <span
+          className="hidden sm:inline text-xs font-bold tracking-tight"
+          style={{ color: 'var(--ink)' }}
+        >
+          Peringkat
+        </span>
       </button>
+
+      <div className="min-w-0 text-center">
+        <h1
+          className="text-xl sm:text-2xl lg:text-[26px] font-extrabold tracking-[-0.03em] leading-tight truncate"
+          style={{ color: 'var(--ink)' }}
+        >
+          Game Gabut CCMUK
+        </h1>
+      </div>
 
       <button
         id="theme-toggle-btn"
@@ -45,7 +61,8 @@ export function Header({
         aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
         aria-pressed={isDark}
         title={isDark ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
-        className="hover-surface absolute right-0 top-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-amber-300 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-indigo-400 overflow-hidden"
+        className="desk-card btn-ghost-hover relative inline-flex items-center justify-center w-11 h-11 rounded-2xl shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
+        style={{ color: isDark ? 'var(--amber)' : 'var(--ink-muted)' }}
       >
         <svg
           className={`theme-icon w-5 h-5 ${
@@ -54,7 +71,7 @@ export function Header({
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
@@ -76,7 +93,7 @@ export function Header({
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
@@ -84,12 +101,6 @@ export function Header({
           <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
         </svg>
       </button>
-      <h1 className="px-11 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-        Game Gabut CCMUK
-      </h1>
-      <p className="text-sm text-slate-500 dark:text-slate-400">
-        Maksimal 3 bidak. Geser 1 langkah (lurus atau diagonal) ke kotak kosong bersebelahan.
-      </p>
     </header>
   );
 }

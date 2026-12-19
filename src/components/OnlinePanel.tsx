@@ -20,12 +20,11 @@ interface OnlinePanelProps {
   onCopyCode: () => void;
 }
 
-const TONE_CLASSES: Record<OnlineStatusTone, string> = {
-  neutral: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
-  amber: 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300',
-  emerald:
-    'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300',
-  rose: 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300',
+const TONE_STYLES: Record<OnlineStatusTone, { bg: string; color: string }> = {
+  neutral: { bg: 'var(--surface-sunk)', color: 'var(--ink-muted)' },
+  amber: { bg: 'var(--amber-soft)', color: 'var(--amber-ink)' },
+  emerald: { bg: 'var(--valid-soft)', color: 'var(--valid)' },
+  rose: { bg: 'var(--o-soft)', color: 'var(--o)' },
 };
 
 export function OnlinePanel({
@@ -83,18 +82,23 @@ export function OnlinePanel({
   };
 
   const trimmedLength = nickname.trim().length;
+  const tone = TONE_STYLES[statusTone];
 
   return (
     <section
-      className="panel-enter bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3"
+      className="panel-enter desk-card rounded-2xl p-4 space-y-3"
       aria-label="Panel Multiplayer Online Firebase"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Online Room (Firebase)
+        <span
+          className="text-xs font-extrabold tracking-[-0.01em]"
+          style={{ color: 'var(--ink)' }}
+        >
+          Ruang Duel Online
         </span>
         <span
-          className={`shrink-0 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${TONE_CLASSES[statusTone]}`}
+          className="shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-full"
+          style={{ backgroundColor: tone.bg, color: tone.color }}
         >
           {statusLabel}
         </span>
@@ -106,11 +110,18 @@ export function OnlinePanel({
             <div className="flex items-center justify-between">
               <label
                 htmlFor="online-nickname-input"
-                className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                className="text-xs font-semibold"
+                style={{ color: 'var(--ink-muted)' }}
               >
-                Nickname Kamu <span className="text-rose-500">*</span>
+                Nickname Kamu{' '}
+                <span style={{ color: 'var(--o)' }} aria-hidden="true">
+                  *
+                </span>
               </label>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+              <span
+                className="font-mono-data text-[11px] font-medium"
+                style={{ color: 'var(--ink-faint)' }}
+              >
                 {trimmedLength}/{NICKNAME_MAX_LENGTH}
               </span>
             </div>
@@ -130,16 +141,18 @@ export function OnlinePanel({
               placeholder="Cth: Budi"
               aria-invalid={Boolean(nicknameError)}
               aria-describedby={nicknameError ? 'online-nickname-error' : undefined}
-              className={`w-full min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 ${
-                nicknameError
-                  ? 'border-rose-400 dark:border-rose-500 focus-visible:ring-rose-500'
-                  : 'border-slate-300 dark:border-slate-700 focus-visible:ring-slate-900 dark:focus-visible:ring-indigo-400'
-              }`}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl text-sm font-semibold focus-visible:outline-none focus-visible:ring-2"
+              style={{
+                backgroundColor: 'var(--surface-cell)',
+                color: 'var(--ink)',
+                border: `1.5px solid ${nicknameError ? 'var(--o)' : 'var(--line)'}`,
+              }}
             />
             {nicknameError && (
               <p
                 id="online-nickname-error"
-                className="text-[11px] font-semibold text-rose-600 dark:text-rose-400"
+                className="text-[11px] font-semibold"
+                style={{ color: 'var(--o)' }}
               >
                 {nicknameError}
               </p>
@@ -149,9 +162,10 @@ export function OnlinePanel({
           <button
             type="button"
             onClick={handleCreate}
-            className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white text-sm font-semibold shadow-sm"
+            className="btn-accent-hover w-full min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold"
+            style={{ backgroundColor: 'var(--x)', color: '#ffffff' }}
           >
-            + Buat Room (Jadi X)
+            + Buat Room Baru (Jadi X)
           </button>
           <div className="flex gap-2">
             <label htmlFor="online-code-input" className="sr-only">
@@ -166,13 +180,19 @@ export function OnlinePanel({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleJoin();
               }}
-              placeholder="Kode 4 Huruf (cth: ABCD)"
-              className="flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm font-mono uppercase tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-indigo-400"
+              placeholder="Kode (ABCD)"
+              className="font-mono-data flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl text-sm font-bold uppercase tracking-[0.18em] focus-visible:outline-none focus-visible:ring-2"
+              style={{
+                backgroundColor: 'var(--surface-cell)',
+                color: 'var(--ink)',
+                border: '1.5px solid var(--line)',
+              }}
             />
             <button
               type="button"
               onClick={handleJoin}
-              className="shrink-0 min-h-[44px] py-2 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white text-sm font-semibold"
+              className="btn-primary-hover shrink-0 min-h-[44px] py-2 px-4 rounded-xl text-sm font-bold"
+              style={{ backgroundColor: 'var(--ink)', color: 'var(--surface)' }}
             >
               Gabung (O)
             </button>
@@ -180,52 +200,65 @@ export function OnlinePanel({
         </div>
       ) : (
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5">
+          <div
+            className="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5"
+            style={{ backgroundColor: 'var(--surface-sunk)' }}
+          >
             <div className="min-w-0">
-              <p className="text-[11px] text-slate-400 font-semibold uppercase">
+              <p
+                className="text-[10px] font-bold uppercase tracking-wider"
+                style={{ color: 'var(--ink-faint)' }}
+              >
                 Kode Room
               </p>
-              <p className="text-lg font-extrabold font-mono tracking-widest text-slate-900 dark:text-slate-100">
+              <p
+                className="font-mono-data text-xl font-bold tracking-[0.2em]"
+                style={{ color: 'var(--ink)' }}
+              >
                 {roomCode}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <span
-                className={
-                  role === 'X'
-                    ? 'text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300'
-                    : 'text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300'
-                }
+                className="text-xs font-bold px-2.5 py-1 rounded-lg"
+                style={{
+                  backgroundColor: role === 'X' ? 'var(--x-soft)' : 'var(--o-soft)',
+                  color: role === 'X' ? 'var(--x)' : 'var(--o)',
+                }}
               >
                 Kamu: {role}
               </span>
               <button
                 type="button"
                 onClick={handleCopy}
-                className="hover-surface text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                className="btn-ghost-hover text-xs font-bold px-3 py-1.5 rounded-lg"
+                style={{
+                  backgroundColor: 'var(--surface)',
+                  color: 'var(--ink)',
+                }}
               >
-                <span className="swap-content">{copied ? 'Tersalin' : 'Salin'}</span>
+                {copied ? 'Tersalin' : 'Salin'}
               </button>
             </div>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span
-              className={
-                opponentConnected
-                  ? 'text-xs font-semibold text-emerald-600 dark:text-emerald-400'
-                  : 'text-xs font-semibold text-amber-600 dark:text-amber-400'
-              }
+              className="text-xs font-semibold"
+              style={{
+                color: opponentConnected ? 'var(--valid)' : 'var(--amber-ink)',
+              }}
             >
               {opponentConnected
-                ? 'Lawan terhubung, siap bermain!'
-                : 'Menunggu lawan bergabung ke room...'}
+                ? 'Lawan terhubung, siap bermain.'
+                : 'Menunggu lawan bergabung...'}
             </span>
             <button
               type="button"
               onClick={onLeaveRoom}
-              className="shrink-0 text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 underline"
+              className="shrink-0 text-xs font-bold underline"
+              style={{ color: 'var(--o)' }}
             >
-              Keluar Room
+              Keluar
             </button>
           </div>
         </div>

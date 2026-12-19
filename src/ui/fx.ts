@@ -183,8 +183,8 @@ function showFxBanner(text: string, isWin: boolean): void {
   gsap.killTweensOf(banner);
   banner.textContent = text;
   banner.className = isWin
-    ? 'fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-5 py-2.5 rounded-2xl shadow-lg font-extrabold text-sm sm:text-base tracking-tight text-center whitespace-nowrap bg-emerald-600 text-white'
-    : 'fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-5 py-2.5 rounded-2xl shadow-lg font-extrabold text-sm sm:text-base tracking-tight text-center whitespace-nowrap bg-amber-900 text-amber-100';
+    ? 'fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-5 py-2.5 rounded-2xl shadow-lg font-extrabold text-sm sm:text-base tracking-tight text-center whitespace-nowrap bg-[#0f855e] text-white'
+    : 'fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-5 py-2.5 rounded-2xl shadow-lg font-extrabold text-sm sm:text-base tracking-tight text-center whitespace-nowrap bg-[#2a1f16] text-[#fcd988]';
 
   gsap.fromTo(
     banner,
@@ -214,7 +214,7 @@ function launchConfetti(bannerText: string): void {
   const overlay = document.getElementById('fx-overlay');
   if (!overlay) return;
 
-  const colors = ['#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#0ea5e9', '#a855f7'];
+  const colors = ['#2355e0', '#d93e2b', '#0f855e', '#e39d14', '#6695ff', '#ff715c'];
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 

@@ -11,10 +11,10 @@ function formatEvaluation(evalResult: EvalResult): {
   ratio: number;
 } {
   if (evalResult.winner === 'X') {
-    return { label: 'X Menang', ratio: 1 };
+    return { label: 'X WIN', ratio: 1 };
   }
   if (evalResult.winner === 'O') {
-    return { label: 'O Menang', ratio: 0 };
+    return { label: 'O WIN', ratio: 0 };
   }
 
   const scoreForX = evalResult.scoreForX;
@@ -31,7 +31,7 @@ function formatEvaluation(evalResult: EvalResult): {
   const formatted = (pawns > 0.05 ? '+' : '') + pawns.toFixed(1);
   return {
     label: formatted === '-0.0' ? '0.0' : formatted,
-    ratio: Math.max(0.1, Math.min(0.9, 0.5 + pawns * 0.1)),
+    ratio: Math.max(0.08, Math.min(0.92, 0.5 + pawns * 0.1)),
   };
 }
 
@@ -45,20 +45,38 @@ export function EvalBar({
   return (
     <div className="w-full space-y-1.5" aria-label="Evaluasi Posisi Mesin GM">
       <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-        <span className="truncate text-indigo-600 dark:text-indigo-400">
+        <span className="truncate" style={{ color: 'var(--x)' }}>
           {labelX}
         </span>
-        <span className="shrink-0 px-2 py-0.5 rounded bg-slate-900 dark:bg-slate-800 text-white dark:text-slate-100 border border-transparent dark:border-slate-700 font-mono tabular-nums tracking-tight">
+        <span
+          className="font-mono-data shrink-0 px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-tight"
+          style={{
+            backgroundColor: 'var(--ink)',
+            color: 'var(--surface)',
+          }}
+        >
           {label}
         </span>
-        <span className="truncate text-right text-rose-500 dark:text-rose-400">
+        <span className="truncate text-right" style={{ color: 'var(--o)' }}>
           {labelO}
         </span>
       </div>
-      <div className="relative w-full h-3 rounded-full bg-rose-500 overflow-hidden shadow-inner border border-slate-300/70 dark:border-slate-700">
+      <div
+        className="relative w-full h-3 rounded-full overflow-hidden"
+        style={{ backgroundColor: 'var(--o)' }}
+      >
         <div
-          className="eval-fill absolute inset-0 bg-indigo-500"
-          style={{ transform: `scaleX(${ratio})` }}
+          className="eval-fill absolute inset-0"
+          style={{
+            backgroundColor: 'var(--x)',
+            transform: `scaleX(${ratio})`,
+          }}
+        />
+        {/* Garis tengah 50% ala eval bar catur */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px]"
+          style={{ backgroundColor: 'var(--surface)', opacity: 0.7 }}
         />
       </div>
     </div>
