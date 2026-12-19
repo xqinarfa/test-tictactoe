@@ -13,6 +13,10 @@ export interface OnlineRoomSnapshot {
     X: boolean;
     O: boolean;
   };
+  nicknames: {
+    X: string;
+    O: string;
+  };
   board: Board;
   currentPlayer: Player;
   scores: { X: number; O: number };

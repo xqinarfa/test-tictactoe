@@ -5,6 +5,7 @@
 :root {
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     color-scheme: light;
 }
 
@@ -13,22 +14,43 @@
 }
 
 @layer base {
+    html {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
     body {
         font-family: 'Inter', sans-serif;
         background-color: #f8fafc;
+        background-image: radial-gradient(
+            640px circle at 50% 18%,
+            rgba(99, 102, 241, 0.06),
+            transparent 70%
+        );
         color: #0f172a;
         -webkit-tap-highlight-color: transparent;
-        transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out);
+        transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out);
     }
 
     .dark body {
         background-color: #0b1120;
+        background-image: radial-gradient(
+            640px circle at 50% 18%,
+            rgba(99, 102, 241, 0.11),
+            transparent 70%
+        );
         color: #f1f5f9;
     }
 
     button:not(:disabled) {
         cursor: pointer;
-        transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out), opacity 160ms var(--ease-out);
+        transition:
+            transform 140ms var(--ease-out),
+            background-color 160ms var(--ease-out),
+            color 160ms var(--ease-out),
+            border-color 160ms var(--ease-out),
+            box-shadow 180ms var(--ease-out),
+            opacity 160ms var(--ease-out);
     }
 
     button:not(:disabled):active {
@@ -40,18 +62,162 @@
     }
 }
 
+/* Segmented control sliding pill indicator (GPU transform only) */
+.seg-pill {
+    transition:
+        transform 220ms var(--ease-out),
+        background-color 180ms var(--ease-out),
+        box-shadow 180ms var(--ease-out),
+        border-color 180ms var(--ease-out);
+    will-change: transform;
+}
+
+/* Panel entrance using @starting-style (no JS mount state needed) */
+.panel-enter {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition:
+        opacity 200ms var(--ease-out),
+        transform 220ms var(--ease-out);
+}
+
+@starting-style {
+    .panel-enter {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.98);
+    }
+}
+
+/* Theme icon crossfade with subtle blur bridge */
+.theme-icon {
+    position: absolute;
+    transition:
+        transform 220ms var(--ease-out),
+        opacity 180ms var(--ease-out),
+        filter 180ms var(--ease-out);
+    will-change: transform, opacity;
+}
+
+.theme-icon-active {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+    filter: blur(0px);
+}
+
+.theme-icon-inactive {
+    opacity: 0;
+    transform: rotate(-35deg) scale(0.8);
+    filter: blur(2px);
+    pointer-events: none;
+}
+
+/* Button label/icon crossfade with subtle blur mask */
+.swap-content {
+    transition:
+        opacity 160ms var(--ease-out),
+        filter 160ms var(--ease-out),
+        transform 180ms var(--ease-out);
+}
+
+/* GPU-accelerated evaluation bar fill */
+.eval-fill {
+    transform-origin: left center;
+    transition: transform 280ms var(--ease-out);
+    will-change: transform;
+}
+
+/* Board cells with touch-safe hover gating */
 .cell-btn {
-    transition: background-color 160ms var(--ease-out), transform 140ms var(--ease-out), box-shadow 180ms var(--ease-out), border-color 160ms var(--ease-out);
+    transition:
+        background-color 160ms var(--ease-out),
+        transform 140ms var(--ease-out),
+        box-shadow 180ms var(--ease-out),
+        border-color 160ms var(--ease-out);
 }
 
 .cell-btn:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(0.96);
 }
 
+@media (hover: hover) and (pointer: fine) {
+    .cell-empty-hover:hover {
+        background-color: rgba(241, 245, 249, 0.92);
+        border-color: rgba(148, 163, 184, 0.65);
+    }
+
+    .dark .cell-empty-hover:hover {
+        background-color: rgba(30, 41, 59, 0.85);
+        border-color: rgba(100, 116, 139, 0.8);
+    }
+
+    .cell-occupied-hover:hover {
+        border-color: rgb(148, 163, 184);
+    }
+
+    .dark .cell-occupied-hover:hover {
+        border-color: rgb(100, 116, 139);
+    }
+
+    .cell-valid-hover:hover {
+        background-color: rgb(209, 250, 229);
+        border-color: rgb(16, 185, 129);
+    }
+
+    .dark .cell-valid-hover:hover {
+        background-color: rgba(6, 78, 59, 0.65);
+        border-color: rgb(52, 211, 153);
+    }
+
+    .hover-surface:hover {
+        background-color: rgb(241, 245, 249);
+    }
+
+    .dark .hover-surface:hover {
+        background-color: rgb(51, 65, 85);
+    }
+
+    .hover-card-reset:hover {
+        background-color: rgb(241, 245, 249);
+    }
+
+    .dark .hover-card-reset:hover {
+        background-color: rgb(30, 41, 59);
+    }
+}
+
+/* Reduced motion: preserve gentle opacity/color cues, remove transform motion */
 @media (prefers-reduced-motion: reduce) {
     body,
     .cell-btn,
-    button:not(:disabled) {
-        transition: none;
+    button:not(:disabled),
+    .panel-enter,
+    .swap-content {
+        transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+
+    .seg-pill,
+    .theme-icon,
+    .eval-fill {
+        transition: opacity 150ms ease, background-color 150ms ease;
+    }
+
+    .panel-enter {
+        transform: none;
+    }
+
+    @starting-style {
+        .panel-enter {
+            transform: none;
+        }
+    }
+
+    .theme-icon-inactive {
+        transform: none;
+        filter: none;
+    }
+
+    button:not(:disabled):active,
+    .cell-btn:active:not(:disabled) {
+        transform: none;
     }
 }

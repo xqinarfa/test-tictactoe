@@ -6,6 +6,8 @@ interface ScoreBoardProps {
   scores: { X: number; O: number };
   countX: number;
   countO: number;
+  titleX?: string;
+  titleO?: string;
   labelX: string;
   labelO: string;
 }
@@ -16,11 +18,13 @@ export function ScoreBoard({
   scores,
   countX,
   countO,
+  titleX = 'Pemain X',
+  titleO = 'Pemain O',
   labelX,
   labelO,
 }: ScoreBoardProps) {
   const baseCard =
-    'bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 shadow-sm transition-all flex items-center justify-between';
+    'bg-white dark:bg-slate-900 rounded-2xl p-4 border-2 shadow-sm transition-[border-color,opacity,box-shadow] duration-200 flex items-center justify-between gap-2 min-w-0';
 
   const cardXClass = !gameOver
     ? currentPlayer === 'X'
@@ -37,37 +41,37 @@ export function ScoreBoard({
   return (
     <section className="grid grid-cols-2 gap-3">
       <div id="card-x" className={cardXClass}>
-        <div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Pemain X
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="shrink-0 w-2.5 h-2.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />
+            <span className="truncate text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {titleX}
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-0.5">{labelX}</p>
-          <p className="text-[11px] font-semibold text-indigo-500 dark:text-indigo-400 mt-1">
+          <p className="truncate text-xs text-slate-400 mt-0.5">{labelX}</p>
+          <p className="text-[11px] font-semibold tabular-nums text-indigo-500 dark:text-indigo-400 mt-1">
             Bidak: {countX} / 3
           </p>
         </div>
-        <span className="text-3xl font-extrabold text-indigo-600 dark:text-indigo-400">
+        <span className="shrink-0 text-3xl font-extrabold tabular-nums text-indigo-600 dark:text-indigo-400">
           {scores.X}
         </span>
       </div>
 
       <div id="card-o" className={cardOClass}>
-        <div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 dark:bg-rose-400" />
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Pemain O
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="shrink-0 w-2.5 h-2.5 rounded-full bg-rose-500 dark:bg-rose-400" />
+            <span className="truncate text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {titleO}
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-0.5">{labelO}</p>
-          <p className="text-[11px] font-semibold text-rose-500 dark:text-rose-400 mt-1">
+          <p className="truncate text-xs text-slate-400 mt-0.5">{labelO}</p>
+          <p className="text-[11px] font-semibold tabular-nums text-rose-500 dark:text-rose-400 mt-1">
             Bidak: {countO} / 3
           </p>
         </div>
-        <span className="text-3xl font-extrabold text-rose-500 dark:text-rose-400">
+        <span className="shrink-0 text-3xl font-extrabold tabular-nums text-rose-500 dark:text-rose-400">
           {scores.O}
         </span>
       </div>

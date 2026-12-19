@@ -21,14 +21,14 @@ export function Controls({ onResetBoard, onResetScores }: ControlsProps) {
         <button
           type="button"
           onClick={onResetBoard}
-          className="min-h-[44px] py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 active:scale-95 text-white text-sm font-semibold transition-all shadow-sm"
+          className="min-h-[44px] py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white text-sm font-semibold shadow-sm"
         >
           Mulai Ulang
         </button>
         <button
           type="button"
           onClick={onResetScores}
-          className="min-h-[44px] py-3 px-4 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 active:scale-95 text-slate-700 dark:text-slate-200 text-sm font-semibold border border-slate-200 dark:border-slate-700 transition-all"
+          className="hover-card-reset min-h-[44px] py-3 px-4 rounded-xl bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-sm font-semibold border border-slate-200 dark:border-slate-700"
         >
           Reset Skor
         </button>

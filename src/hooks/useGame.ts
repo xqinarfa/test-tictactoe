@@ -9,6 +9,7 @@ import {
 import {
   FirebaseRoomClient,
   isFirebaseConfigured,
+  sanitizeNickname,
   type FirebaseRoomCallbacks,
 } from '../network/firebaseClient';
 import type {
@@ -40,6 +41,17 @@ export interface ToastState {
   nonce: number;
 }
 
+const NICKNAME_STORAGE_KEY = 'player_nickname';
+const TOAST_DURATION_MS = 2800;
+
+function getStoredNickname(): string {
+  try {
+    return sanitizeNickname(localStorage.getItem(NICKNAME_STORAGE_KEY) ?? '');
+  } catch {
+    return '';
+  }
+}
+
 const createEmptyBoard = (): Board => Array(9).fill(null);
 
 export function useGame() {
@@ -66,6 +78,11 @@ export function useGame() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   // State Multiplayer Online (Firebase Realtime Database)
+  const [nickname, setNicknameState] = useState<string>(getStoredNickname);
+  const [onlineNicknames, setOnlineNicknames] = useState<{
+    X: string;
+    O: string;
+  }>({ X: '', O: '' });
   const [onlineRoomCode, setOnlineRoomCode] = useState<string | null>(null);
   const [onlineRole, setOnlineRole] = useState<Player | null>(null);
   const [onlineOpponentConnected, setOnlineOpponentConnected] = useState(false);
@@ -80,6 +97,7 @@ export function useGame() {
   const aiClientRef = useRef<AiWorkerClient | null>(null);
   const firebaseClientRef = useRef<FirebaseRoomClient | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastDeadlineRef = useRef<{ remaining: number; startedAt: number; nonce: number } | null>(null);
   const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const runAiTurnRef = useRef<
     | ((
@@ -100,20 +118,80 @@ export function useGame() {
   const lastPlayerMoveRef = useRef<{ from: number; to: number } | null>(null);
   const playerJustUndidRef = useRef(false);
 
-  const showToast = useCallback((message: string) => {
-    const nonce = ++nonceRef.current;
-    setToast({ message, nonce });
+  const scheduleToastDismiss = useCallback((nonce: number, duration: number) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastDeadlineRef.current = {
+      remaining: duration,
+      startedAt: Date.now(),
+      nonce,
+    };
     toastTimerRef.current = setTimeout(() => {
+      toastDeadlineRef.current = null;
       setToast((prev) => (prev?.nonce === nonce ? null : prev));
-    }, 2800);
+    }, duration);
   }, []);
+
+  const showToast = useCallback(
+    (message: string) => {
+      const nonce = ++nonceRef.current;
+      setToast({ message, nonce });
+      if (document.hidden) {
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastDeadlineRef.current = {
+          remaining: TOAST_DURATION_MS,
+          startedAt: Date.now(),
+          nonce,
+        };
+      } else {
+        scheduleToastDismiss(nonce, TOAST_DURATION_MS);
+      }
+    },
+    [scheduleToastDismiss],
+  );
 
   const hideToast = useCallback(() => {
     setToast(null);
+    toastDeadlineRef.current = null;
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
+    }
+  }, []);
+
+  // Pause timer toast saat tab disembunyikan (Sonner principle)
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      const state = toastDeadlineRef.current;
+      if (!state) return;
+      if (document.hidden) {
+        if (toastTimerRef.current) {
+          clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = null;
+        }
+        const elapsed = Date.now() - state.startedAt;
+        state.remaining = Math.max(400, state.remaining - elapsed);
+      } else {
+        scheduleToastDismiss(state.nonce, state.remaining);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [scheduleToastDismiss]);
+
+  const setNickname = useCallback((raw: string) => {
+    const cleaned = raw.slice(0, 14);
+    setNicknameState(cleaned);
+    try {
+      const trimmed = sanitizeNickname(cleaned);
+      if (trimmed) {
+        localStorage.setItem(NICKNAME_STORAGE_KEY, trimmed);
+      } else {
+        localStorage.removeItem(NICKNAME_STORAGE_KEY);
+      }
+    } catch {
+      // Abaikan jika storage tidak tersedia
     }
   }, []);
 
@@ -164,9 +242,11 @@ export function useGame() {
   // Efek menang / kalah (confetti & poop shower)
   useEffect(() => {
     if (gameOver && winner) {
-      triggerEndgameFx(winner, gameMode, onlineRole);
+      const winnerName =
+        gameMode === 'online' ? onlineNicknames[winner] || undefined : undefined;
+      triggerEndgameFx(winner, gameMode, onlineRole, winnerName);
     }
-  }, [gameOver, winner, gameMode, onlineRole]);
+  }, [gameOver, winner, gameMode, onlineRole, onlineNicknames]);
 
   const resetLocalState = useCallback(
     (options?: { keepScores?: boolean; pushOnline?: boolean }) => {
@@ -530,6 +610,7 @@ export function useGame() {
   const resetOnlineUiState = useCallback(() => {
     setOnlineRoomCode(null);
     setOnlineRole(null);
+    setOnlineNicknames({ X: '', O: '' });
     setOnlineOpponentConnected(false);
     setOnlineStatusLabel(isFirebaseConfigured ? 'Siap' : 'Config Belum Diisi');
     setOnlineStatusTone(isFirebaseConfigured ? 'neutral' : 'amber');
@@ -557,6 +638,7 @@ export function useGame() {
       onRoomUpdate: (snapshot) => {
         setOnlineRoomCode(snapshot.roomCode);
         setOnlineOpponentConnected(snapshot.opponentConnected);
+        setOnlineNicknames(snapshot.nicknames);
         setBoard(snapshot.board);
         setCurrentPlayer(snapshot.currentPlayer);
         setScores(snapshot.scores);
@@ -619,25 +701,42 @@ export function useGame() {
   const createOnlineRoom = useCallback(async () => {
     const client = firebaseClientRef.current;
     if (!client) return;
-    const result = await client.createRoom(buildFirebaseCallbacks());
+    const result = await client.createRoom(nickname, buildFirebaseCallbacks());
     if (result) {
+      setNicknameState(result.nickname);
+      try {
+        localStorage.setItem(NICKNAME_STORAGE_KEY, result.nickname);
+      } catch {
+        // Abaikan jika storage tidak tersedia
+      }
       setOnlineRoomCode(result.roomCode);
       setOnlineRole(result.role);
+      setOnlineNicknames({ X: result.nickname, O: '' });
       setOnlineOpponentConnected(false);
     }
-  }, [buildFirebaseCallbacks]);
+  }, [buildFirebaseCallbacks, nickname]);
 
   const joinOnlineRoom = useCallback(
     async (code: string) => {
       const client = firebaseClientRef.current;
       if (!client) return;
-      const result = await client.joinRoom(code, buildFirebaseCallbacks());
+      const result = await client.joinRoom(
+        code,
+        nickname,
+        buildFirebaseCallbacks(),
+      );
       if (result) {
+        setNicknameState(result.nickname);
+        try {
+          localStorage.setItem(NICKNAME_STORAGE_KEY, result.nickname);
+        } catch {
+          // Abaikan jika storage tidak tersedia
+        }
         setOnlineRoomCode(result.roomCode);
         setOnlineRole(result.role);
       }
     },
-    [buildFirebaseCallbacks],
+    [buildFirebaseCallbacks, nickname],
   );
 
   const leaveOnlineRoom = useCallback(async () => {
@@ -675,11 +774,14 @@ export function useGame() {
     animTrigger,
     shakeTrigger,
     toast,
+    nickname,
+    onlineNicknames,
     onlineRoomCode,
     onlineRole,
     onlineOpponentConnected,
     onlineStatusLabel,
     onlineStatusTone,
+    setNickname,
     setGameMode,
     setAiDifficulty,
     handleCellClick,

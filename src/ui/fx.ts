@@ -123,21 +123,22 @@ export function animateBoardUpdates(params: {
   }
 
   if (validDots.length > 0 && !isReducedMotion()) {
+    gsap.killTweensOf(validDots);
     gsap.fromTo(
       validDots,
-      { scale: 0.82, autoAlpha: 0 },
+      { scale: 0.88, autoAlpha: 0 },
       {
         scale: 1,
         autoAlpha: 1,
         duration: 0.16,
-        stagger: 0.025,
-        ease: 'power2.out',
+        stagger: 0.03,
+        ease: 'power3.out',
       },
     );
     gsap.to(validDots, {
       scale: 1.08,
       delay: 0.18,
-      duration: 0.7,
+      duration: 0.72,
       repeat: -1,
       yoyo: true,
       ease: 'sine.inOut',
@@ -145,13 +146,14 @@ export function animateBoardUpdates(params: {
   }
 
   if (winCells.length > 0) {
+    gsap.killTweensOf(winCells);
     gsap.fromTo(
       winCells,
-      { scale: 0.96 },
+      { scale: 0.97 },
       {
-        scale: 1.04,
-        duration: animDuration(0.26),
-        stagger: 0.06,
+        scale: 1.035,
+        duration: animDuration(0.24),
+        stagger: 0.05,
         repeat: 3,
         yoyo: true,
         ease: 'power2.inOut',
@@ -165,13 +167,20 @@ export function resetWinFx(): void {
   winFxTriggered = false;
   const overlay = document.getElementById('fx-overlay');
   const banner = document.getElementById('fx-banner');
-  if (overlay) overlay.innerHTML = '';
-  if (banner) banner.classList.add('hidden');
+  if (overlay) {
+    gsap.killTweensOf(overlay.children);
+    overlay.innerHTML = '';
+  }
+  if (banner) {
+    gsap.killTweensOf(banner);
+    banner.classList.add('hidden');
+  }
 }
 
 function showFxBanner(text: string, isWin: boolean): void {
   const banner = document.getElementById('fx-banner');
   if (!banner) return;
+  gsap.killTweensOf(banner);
   banner.textContent = text;
   banner.className = isWin
     ? 'fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-5 py-2.5 rounded-2xl shadow-lg font-extrabold text-sm sm:text-base tracking-tight text-center whitespace-nowrap bg-emerald-600 text-white'
@@ -184,7 +193,7 @@ function showFxBanner(text: string, isWin: boolean): void {
       y: 0,
       scale: 1,
       autoAlpha: 1,
-      duration: animDuration(0.24),
+      duration: animDuration(0.22),
       ease: 'power3.out',
       clearProps: 'transform',
     },
@@ -193,7 +202,7 @@ function showFxBanner(text: string, isWin: boolean): void {
     autoAlpha: 0,
     y: -10,
     delay: 2.5,
-    duration: animDuration(0.22),
+    duration: animDuration(0.2),
     ease: 'power2.out',
     onComplete: () => banner.classList.add('hidden'),
   });
@@ -298,6 +307,7 @@ export function triggerEndgameFx(
   winner: Player,
   gameMode: GameMode,
   onlineRole: Player | null,
+  winnerName?: string,
 ): void {
   if (winFxTriggered) return;
   winFxTriggered = true;
@@ -309,10 +319,15 @@ export function triggerEndgameFx(
       launchPoopShower('💩 Yah Kalah! Disiram Poop!');
     }
   } else if (gameMode === 'online') {
+    const name = winnerName?.trim();
     if (winner === onlineRole) {
-      launchConfetti('🎉 Selamat! Kamu Menang!');
+      launchConfetti(name ? `🎉 ${name} Menang!` : '🎉 Selamat! Kamu Menang!');
     } else {
-      launchPoopShower('💩 Kalah Duel! Disiram Poop!');
+      launchPoopShower(
+        name
+          ? `💩 Kalah dari ${name}! Disiram Poop!`
+          : '💩 Kalah Duel! Disiram Poop!',
+      );
     }
   } else {
     const loserCardId = winner === 'X' ? 'card-o' : 'card-x';

@@ -78,6 +78,21 @@ export interface FirebaseRoomCallbacks {
   onToast: (message: string) => void;
 }
 
+export const NICKNAME_MIN_LENGTH = 2;
+export const NICKNAME_MAX_LENGTH = 14;
+
+export function sanitizeNickname(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').slice(0, NICKNAME_MAX_LENGTH);
+}
+
+export function validateNickname(raw: string): string | null {
+  const cleaned = sanitizeNickname(raw);
+  if (cleaned.length < NICKNAME_MIN_LENGTH) {
+    return null;
+  }
+  return cleaned;
+}
+
 interface RawRoomData {
   boardStr?: string;
   currentPlayer?: string;
@@ -86,6 +101,7 @@ interface RawRoomData {
   winningLine?: unknown;
   lastPlacedOrMovedIndex?: number;
   players?: { X?: boolean; O?: boolean };
+  nicknames?: { X?: string; O?: string };
 }
 
 export class FirebaseRoomClient {
@@ -126,12 +142,22 @@ export class FirebaseRoomClient {
           X: Boolean(data.players?.X),
           O: Boolean(data.players?.O),
         };
+        const nicknames = {
+          X:
+            typeof data.nicknames?.X === 'string'
+              ? sanitizeNickname(data.nicknames.X)
+              : '',
+          O:
+            typeof data.nicknames?.O === 'string'
+              ? sanitizeNickname(data.nicknames.O)
+              : '',
+        };
         const bothConnected = players.X && players.O;
 
         if (!wasOpponentConnected && bothConnected) {
           callbacks.onOpponentJoined(
             role === 'X'
-              ? 'Lawan telah bergabung! Giliranmu (X).'
+              ? `${nicknames.O || 'Lawan'} telah bergabung! Giliranmu (X).`
               : `Terhubung ke Room ${code} sebagai O!`,
           );
         } else if (wasOpponentConnected && !bothConnected) {
@@ -159,6 +185,7 @@ export class FirebaseRoomClient {
           roomCode: code,
           opponentConnected: bothConnected,
           players,
+          nicknames,
           board: decodeBoard(data.boardStr),
           currentPlayer: data.currentPlayer === 'O' ? 'O' : 'X',
           scores: {
@@ -186,10 +213,19 @@ export class FirebaseRoomClient {
   }
 
   async createRoom(
+    rawNickname: string,
     callbacks: FirebaseRoomCallbacks,
-  ): Promise<{ roomCode: string; role: Player } | null> {
+  ): Promise<{ roomCode: string; role: Player; nickname: string } | null> {
     const db = this.ensureReady(callbacks);
     if (!db) return null;
+
+    const nickname = validateNickname(rawNickname);
+    if (!nickname) {
+      callbacks.onToast(
+        `Nickname wajib diisi (${NICKNAME_MIN_LENGTH}–${NICKNAME_MAX_LENGTH} karakter).`,
+      );
+      return null;
+    }
 
     await this.leaveRoom();
     callbacks.onStatusChange('Membuat Room...', 'amber');
@@ -210,6 +246,7 @@ export class FirebaseRoomClient {
         winningLine: [],
         lastPlacedOrMovedIndex: -1,
         players: { X: true, O: false },
+        nicknames: { X: nickname, O: '' },
         updatedAt: serverTimestamp(),
       });
 
@@ -222,7 +259,7 @@ export class FirebaseRoomClient {
       callbacks.onToast(
         `Room ${code} dibuat! Bagikan kode 4 huruf ke temanmu.`,
       );
-      return { roomCode: code, role: 'X' };
+      return { roomCode: code, role: 'X', nickname };
     } catch (err) {
       console.error('Gagal membuat room Firebase:', err);
       callbacks.onStatusChange('Error Firebase', 'rose');
@@ -235,10 +272,19 @@ export class FirebaseRoomClient {
 
   async joinRoom(
     rawCode: string,
+    rawNickname: string,
     callbacks: FirebaseRoomCallbacks,
-  ): Promise<{ roomCode: string; role: Player } | null> {
+  ): Promise<{ roomCode: string; role: Player; nickname: string } | null> {
     const db = this.ensureReady(callbacks);
     if (!db) return null;
+
+    const nickname = validateNickname(rawNickname);
+    if (!nickname) {
+      callbacks.onToast(
+        `Nickname wajib diisi (${NICKNAME_MIN_LENGTH}–${NICKNAME_MAX_LENGTH} karakter).`,
+      );
+      return null;
+    }
 
     const code = rawCode.trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(code)) {
@@ -265,15 +311,17 @@ export class FirebaseRoomClient {
       }
 
       const assignedRole: Player = !data.players?.X ? 'X' : 'O';
-      await update(ref(db, `rooms/${code}/players`), {
-        [assignedRole]: true,
+      await update(ref(db, `rooms/${code}`), {
+        [`players/${assignedRole}`]: true,
+        [`nicknames/${assignedRole}`]: nickname,
+        updatedAt: serverTimestamp(),
       });
       onDisconnect(ref(db, `rooms/${code}/players/${assignedRole}`)).set(false);
 
       this.roomCode = code;
       this.role = assignedRole;
       this.subscribeToRoom(code, assignedRole, callbacks);
-      return { roomCode: code, role: assignedRole };
+      return { roomCode: code, role: assignedRole, nickname };
     } catch (err) {
       console.error('Gagal bergabung room Firebase:', err);
       callbacks.onStatusChange('Error Firebase', 'rose');

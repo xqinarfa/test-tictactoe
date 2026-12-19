@@ -1,3 +1,4 @@
+import gsap from 'gsap';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { AnimTrigger, ShakeTrigger } from '../hooks/useGame';
 import type { Board as BoardType } from '../types/game';
@@ -58,7 +59,7 @@ export function Board({
     });
   }, [animTrigger]);
 
-  // Animasi titik hijau valid moves
+  // Animasi titik hijau valid moves + cleanup tween saat pilihan berubah
   useEffect(() => {
     const boardEl = boardRef.current;
     if (!boardEl || validMoves.length === 0) return;
@@ -76,6 +77,10 @@ export function Board({
       validDots,
       winCells: [],
     });
+
+    return () => {
+      gsap.killTweensOf(validDots);
+    };
   }, [validMoves]);
 
   // Animasi sel kemenangan
@@ -96,6 +101,10 @@ export function Board({
       validDots: [],
       winCells,
     });
+
+    return () => {
+      gsap.killTweensOf(winCells);
+    };
   }, [winningLine]);
 
   // Animasi shake saat klik tidak valid
@@ -108,7 +117,7 @@ export function Board({
   }, [shakeTrigger]);
 
   return (
-    <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-3xl shadow-lg shadow-slate-200/60 dark:shadow-black/40 border border-slate-100 dark:border-slate-800">
+    <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-3xl shadow-lg shadow-slate-200/60 dark:shadow-black/40 border border-slate-100 dark:border-slate-800 transition-[background-color,border-color,box-shadow] duration-200">
       <div
         ref={boardRef}
         id="board"
@@ -133,13 +142,13 @@ export function Board({
               'bg-slate-50 dark:bg-slate-800 border-slate-900 dark:border-amber-400 ring-2 ring-slate-900 dark:ring-amber-400 ring-offset-2 dark:ring-offset-slate-900 scale-[1.03] shadow-md ';
           } else if (isValidTarget) {
             classes +=
-              'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-500/80 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 cursor-pointer ';
+              'cell-valid-hover bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-500/80 cursor-pointer ';
           } else if (val !== null) {
             classes +=
-              'bg-slate-50/90 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 cursor-pointer ';
+              'cell-occupied-hover bg-slate-50/90 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 cursor-pointer ';
           } else {
             classes +=
-              'bg-slate-50/50 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 cursor-pointer ';
+              'cell-empty-hover bg-slate-50/50 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-700/70 cursor-pointer ';
           }
 
           if (isShaking) {

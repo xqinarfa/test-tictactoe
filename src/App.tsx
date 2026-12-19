@@ -20,8 +20,13 @@ export function App() {
   const countO = countPieces('O', game.board);
   const activePieceCount = countPieces(game.currentPlayer, game.board);
 
+  let titleX = 'Pemain X';
+  let titleO = 'Pemain O';
   let labelX = 'Kamu';
   let labelO = 'GM AI (Hikaru/Gukesh)';
+  let evalLabelX = 'X (Kamu)';
+  let evalLabelO = 'O (Mesin)';
+
   if (game.gameMode === 'ai') {
     if (game.aiDifficulty === 'easy') labelO = 'AI Santai';
     else if (game.aiDifficulty === 'medium') labelO = 'AI Menengah';
@@ -29,17 +34,30 @@ export function App() {
   } else if (game.gameMode === 'pvp') {
     labelX = 'Pemain 1';
     labelO = 'Pemain 2';
+    evalLabelX = 'X (P1)';
+    evalLabelO = 'O (P2)';
   } else {
+    const nameX = game.onlineNicknames.X;
+    const nameO = game.onlineNicknames.O;
+    if (nameX) titleX = nameX;
+    if (nameO) titleO = nameO;
+
     if (game.onlineRole === 'X') {
-      labelX = 'Kamu (Host)';
-      labelO = game.onlineOpponentConnected ? 'Lawan (Online)' : 'Menunggu...';
+      labelX = 'Kamu (X • Host)';
+      labelO = game.onlineOpponentConnected
+        ? 'Lawan (O)'
+        : 'Menunggu...';
     } else if (game.onlineRole === 'O') {
-      labelX = game.onlineOpponentConnected ? 'Lawan (Host)' : 'Menunggu...';
-      labelO = 'Kamu (Online)';
+      labelX = game.onlineOpponentConnected
+        ? 'Lawan (X • Host)'
+        : 'Menunggu...';
+      labelO = 'Kamu (O)';
     } else {
       labelX = 'Pemain 1 (X)';
       labelO = 'Pemain 2 (O)';
     }
+    evalLabelX = nameX ? `${nameX} (X)` : 'X (Host)';
+    evalLabelO = nameO ? `${nameO} (O)` : 'O (Tamu)';
   }
 
   let phaseLabel = 'Fase Penempatan';
@@ -51,7 +69,7 @@ export function App() {
     phaseLabel = 'Mode Online (Firebase)';
     phaseBadgeClass =
       'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
-    statusText = 'Buat room baru atau masukkan kode 4 huruf untuk mulai.';
+    statusText = 'Isi nickname, lalu buat atau gabung room 4 huruf.';
   } else if (game.gameMode === 'online' && !game.onlineOpponentConnected) {
     phaseLabel = `Room ${game.onlineRoomCode}`;
     phaseBadgeClass =
@@ -67,15 +85,18 @@ export function App() {
           ? '🎉 Luar biasa! Kamu berhasil mengalahkan AI!'
           : '🤖 AI Menang! Coba strategi baru.';
     } else if (game.gameMode === 'online') {
+      const winnerName =
+        game.onlineNicknames[game.winner] || `Pemain ${game.winner}`;
       statusText =
         game.winner === game.onlineRole
-          ? '🎉 Kamu Menang di duel Online!'
-          : `Pemain ${game.winner} (Lawan) Menang!`;
+          ? `🎉 ${winnerName} menang di duel Online!`
+          : `${winnerName} (Lawan) Menang!`;
     } else {
       statusText = `🎉 Pemain ${game.winner} Menang!`;
     }
   } else if (game.isAiThinking) {
-    phaseLabel = game.aiDifficulty === 'gm' ? 'GM Thinking...' : 'AI Berpikir...';
+    phaseLabel =
+      game.aiDifficulty === 'gm' ? 'GM Thinking...' : 'AI Berpikir...';
     phaseBadgeClass =
       'bg-slate-900 dark:bg-slate-800 text-amber-400 dark:ring-1 dark:ring-amber-400/40 animate-pulse';
     statusText =
@@ -92,7 +113,9 @@ export function App() {
     const isMyOnlineTurn =
       game.gameMode === 'online' && game.currentPlayer === game.onlineRole;
     if (game.gameMode === 'online' && !isMyOnlineTurn) {
-      statusText = `Menunggu langkah lawan (${game.currentPlayer})...`;
+      const oppName =
+        game.onlineNicknames[game.currentPlayer] || 'lawan';
+      statusText = `Menunggu langkah ${oppName} (${game.currentPlayer})...`;
     } else {
       const playerLabel =
         (game.gameMode === 'ai' && game.currentPlayer === 'X') || isMyOnlineTurn
@@ -125,6 +148,8 @@ export function App() {
 
         {game.gameMode === 'online' && (
           <OnlinePanel
+            nickname={game.nickname}
+            onNicknameChange={game.setNickname}
             roomCode={game.onlineRoomCode}
             role={game.onlineRole}
             opponentConnected={game.onlineOpponentConnected}
@@ -150,6 +175,8 @@ export function App() {
           scores={game.scores}
           countX={countX}
           countO={countO}
+          titleX={titleX}
+          titleO={titleO}
           labelX={labelX}
           labelO={labelO}
         />
@@ -162,7 +189,11 @@ export function App() {
           toast={game.toast}
         />
 
-        <EvalBar evalResult={game.evalResult} />
+        <EvalBar
+          evalResult={game.evalResult}
+          labelX={evalLabelX}
+          labelO={evalLabelO}
+        />
 
         <Board
           board={game.board}
