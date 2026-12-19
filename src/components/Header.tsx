@@ -1,11 +1,43 @@
 interface HeaderProps {
   isDark: boolean;
   onToggleTheme: () => void;
+  onOpenLeaderboard: () => void;
 }
 
-export function Header({ isDark, onToggleTheme }: HeaderProps) {
+export function Header({
+  isDark,
+  onToggleTheme,
+  onOpenLeaderboard,
+}: HeaderProps) {
   return (
     <header className="relative text-center space-y-1.5">
+      <button
+        id="leaderboard-open-btn"
+        type="button"
+        onClick={onOpenLeaderboard}
+        aria-label="Buka progres dan leaderboard"
+        title="Progres & Leaderboard"
+        className="hover-surface absolute left-0 top-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-amber-500 dark:text-amber-400 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-amber-400"
+      >
+        <svg
+          className="w-5 h-5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+          <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+          <path d="M4 22h16" />
+          <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+          <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+          <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+        </svg>
+      </button>
+
       <button
         id="theme-toggle-btn"
         type="button"

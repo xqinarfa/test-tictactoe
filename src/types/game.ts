@@ -6,6 +6,28 @@ export type GameMode = 'ai' | 'pvp' | 'online';
 export type AiDifficulty = 'easy' | 'medium' | 'gm';
 export type OnlineStatusTone = 'neutral' | 'amber' | 'emerald' | 'rose';
 
+export interface PlayerStats {
+  points: number;
+  wins: number;
+  losses: number;
+  currentStreak: number;
+  bestStreak: number;
+}
+
+export interface LeaderboardEntry extends PlayerStats {
+  playerId: string;
+  nickname: string;
+  updatedAt: number;
+}
+
+export interface OnlineRoundResult {
+  roundId: number;
+  winner: Player;
+  delta: number;
+  isRematch: boolean;
+  isRevenge: boolean;
+}
+
 export interface OnlineRoomSnapshot {
   roomCode: string;
   opponentConnected: boolean;
@@ -23,6 +45,9 @@ export interface OnlineRoomSnapshot {
   gameOver: boolean;
   winningLine: number[];
   lastPlacedOrMovedIndex: number | null;
+  roundId: number;
+  lastWinner: Player | null;
+  lastResult: OnlineRoundResult | null;
 }
 
 export interface PlaceMove {

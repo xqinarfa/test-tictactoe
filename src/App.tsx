@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Board } from './components/Board';
 import { Controls } from './components/Controls';
 import { DifficultySelector } from './components/DifficultySelector';
 import { EvalBar } from './components/EvalBar';
 import { FxOverlay } from './components/FxOverlay';
 import { Header } from './components/Header';
+import { LeaderboardModal } from './components/LeaderboardModal';
 import { ModeSelector } from './components/ModeSelector';
 import { OnlinePanel } from './components/OnlinePanel';
 import { ScoreBoard } from './components/ScoreBoard';
@@ -15,6 +17,12 @@ import { useTheme } from './hooks/useTheme';
 export function App() {
   const { isDark, toggleTheme } = useTheme();
   const game = useGame();
+  const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
+
+  const handleOpenLeaderboard = () => {
+    setIsLeaderboardOpen(true);
+    void game.refreshLeaderboard();
+  };
 
   const countX = countPieces('X', game.board);
   const countO = countPieces('O', game.board);
@@ -87,10 +95,17 @@ export function App() {
     } else if (game.gameMode === 'online') {
       const winnerName =
         game.onlineNicknames[game.winner] || `Pemain ${game.winner}`;
+      const result = game.lastOnlineResult;
+      const pointTag =
+        result && game.onlineRole
+          ? result.winner === game.onlineRole
+            ? ` (+${result.delta}${result.isRevenge ? ' Revenge' : result.isRematch ? ' Rematch' : ''})`
+            : ` (-${result.delta})`
+          : '';
       statusText =
         game.winner === game.onlineRole
-          ? `🎉 ${winnerName} menang di duel Online!`
-          : `${winnerName} (Lawan) Menang!`;
+          ? `🎉 ${winnerName} menang!${pointTag}`
+          : `${winnerName} (Lawan) menang!${pointTag}`;
     } else {
       statusText = `🎉 Pemain ${game.winner} Menang!`;
     }
@@ -113,8 +128,7 @@ export function App() {
     const isMyOnlineTurn =
       game.gameMode === 'online' && game.currentPlayer === game.onlineRole;
     if (game.gameMode === 'online' && !isMyOnlineTurn) {
-      const oppName =
-        game.onlineNicknames[game.currentPlayer] || 'lawan';
+      const oppName = game.onlineNicknames[game.currentPlayer] || 'lawan';
       statusText = `Menunggu langkah ${oppName} (${game.currentPlayer})...`;
     } else {
       const playerLabel =
@@ -141,8 +155,23 @@ export function App() {
   return (
     <>
       <FxOverlay />
+      <LeaderboardModal
+        isOpen={isLeaderboardOpen}
+        onClose={() => setIsLeaderboardOpen(false)}
+        playerId={game.playerId}
+        nickname={game.nickname}
+        playerStats={game.playerStats}
+        leaderboard={game.leaderboard}
+        isLoading={game.isLeaderboardLoading}
+        error={game.leaderboardError}
+        onRefresh={() => void game.refreshLeaderboard()}
+      />
       <main className="w-full max-w-md mx-auto flex flex-col gap-5 sm:gap-6">
-        <Header isDark={isDark} onToggleTheme={toggleTheme} />
+        <Header
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
+          onOpenLeaderboard={handleOpenLeaderboard}
+        />
 
         <ModeSelector mode={game.gameMode} onChange={game.setGameMode} />
 

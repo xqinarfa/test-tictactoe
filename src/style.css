@@ -88,6 +88,33 @@
     }
 }
 
+/* Modal backdrop & card entrance */
+.modal-backdrop {
+    opacity: 1;
+    transition: opacity 180ms var(--ease-out);
+}
+
+@starting-style {
+    .modal-backdrop {
+        opacity: 0;
+    }
+}
+
+.modal-card {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition:
+        opacity 200ms var(--ease-out),
+        transform 220ms var(--ease-out);
+}
+
+@starting-style {
+    .modal-card {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+    }
+}
+
 /* Theme icon crossfade with subtle blur bridge */
 .theme-icon {
     position: absolute;

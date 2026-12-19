@@ -7,7 +7,13 @@ import {
   getValidSlidesForCell,
 } from '../engine/rules';
 import {
+  calculateOnlinePointsDelta,
+  createEmptyPlayerStats,
+  formatOnlineResultToast,
+} from '../engine/scoring';
+import {
   FirebaseRoomClient,
+  getOrCreatePlayerId,
   isFirebaseConfigured,
   sanitizeNickname,
   type FirebaseRoomCallbacks,
@@ -17,9 +23,12 @@ import type {
   Board,
   EvalResult,
   GameMode,
+  LeaderboardEntry,
   Move,
+  OnlineRoundResult,
   OnlineStatusTone,
   Player,
+  PlayerStats,
 } from '../types/game';
 import { resetWinFx, triggerEndgameFx } from '../ui/fx';
 import { AiWorkerClient } from '../worker/aiClient';
@@ -42,7 +51,31 @@ export interface ToastState {
 }
 
 const NICKNAME_STORAGE_KEY = 'player_nickname';
+const PROCESSED_ROUNDS_KEY = 'processed_online_rounds';
 const TOAST_DURATION_MS = 2800;
+
+function loadProcessedRoundKeys(): Set<string> {
+  try {
+    const raw = localStorage.getItem(PROCESSED_ROUNDS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((item): item is string => typeof item === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveProcessedRoundKey(key: string, keys: Set<string>): void {
+  keys.add(key);
+  const trimmed = Array.from(keys).slice(-40);
+  try {
+    localStorage.setItem(PROCESSED_ROUNDS_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Abaikan jika storage penuh / tidak tersedia
+  }
+}
 
 function getStoredNickname(): string {
   try {
@@ -92,8 +125,22 @@ export function useGame() {
   const [onlineStatusTone, setOnlineStatusTone] = useState<OnlineStatusTone>(
     isFirebaseConfigured ? 'neutral' : 'amber',
   );
+  const [lastOnlineResult, setLastOnlineResult] =
+    useState<OnlineRoundResult | null>(null);
+  const [playerStats, setPlayerStats] = useState<PlayerStats>(
+    createEmptyPlayerStats,
+  );
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [isLeaderboardLoading, setIsLeaderboardLoading] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
 
   // Refs untuk nilai yang dibaca callback async & worker
+  const playerIdRef = useRef<string>(getOrCreatePlayerId());
+  const nicknameRef = useRef<string>(nickname);
+  const onlineRoleRef = useRef<Player | null>(null);
+  const onlineRoundIdRef = useRef<number>(0);
+  const onlineLastWinnerRef = useRef<Player | null>(null);
+  const processedRoundsRef = useRef<Set<string>>(loadProcessedRoundKeys());
   const aiClientRef = useRef<AiWorkerClient | null>(null);
   const firebaseClientRef = useRef<FirebaseRoomClient | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -228,6 +275,9 @@ export function useGame() {
     firebaseClientRef.current = firebaseClient;
 
     void requestEvaluation(createEmptyBoard(), 'X');
+    void firebaseClient
+      .fetchPlayerStats(playerIdRef.current)
+      .then((stats) => setPlayerStats(stats));
 
     return () => {
       workerClient.terminate();
@@ -238,6 +288,34 @@ export function useGame() {
       if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
     };
   }, [requestEvaluation]);
+
+  useEffect(() => {
+    nicknameRef.current = nickname;
+  }, [nickname]);
+
+  useEffect(() => {
+    onlineRoleRef.current = onlineRole;
+  }, [onlineRole]);
+
+  const refreshLeaderboard = useCallback(async () => {
+    const client = firebaseClientRef.current;
+    if (!client) return;
+    setIsLeaderboardLoading(true);
+    setLeaderboardError(null);
+    try {
+      const [stats, topList] = await Promise.all([
+        client.fetchPlayerStats(playerIdRef.current),
+        client.fetchLeaderboard(10),
+      ]);
+      setPlayerStats(stats);
+      setLeaderboard(topList);
+    } catch (err) {
+      console.error('Gagal memuat leaderboard:', err);
+      setLeaderboardError('Gagal memuat leaderboard. Cek koneksi & rules Firebase.');
+    } finally {
+      setIsLeaderboardLoading(false);
+    }
+  }, []);
 
   // Efek menang / kalah (confetti & poop shower)
   useEffect(() => {
@@ -282,6 +360,7 @@ export function useGame() {
       void requestEvaluation(empty, 'X');
 
       if (options?.pushOnline) {
+        // lastWinner & roundId tetap dipertahankan agar Reset Skor/Mulai Ulang tidak dipakai farming +25
         void firebaseClientRef.current?.pushGameState({
           board: empty,
           currentPlayer: 'X',
@@ -289,8 +368,10 @@ export function useGame() {
           gameOver: false,
           winningLine: [],
           lastPlacedOrMovedIndex: null,
+          lastResult: null,
           onError: showToast,
         });
+        setLastOnlineResult(null);
       }
     },
     [hideToast, requestEvaluation, scores, showToast],
@@ -321,6 +402,22 @@ export function useGame() {
         setValidMoves([]);
 
         if (mode === 'online') {
+          const nextRoundId = onlineRoundIdRef.current + 1;
+          const scoring = calculateOnlinePointsDelta(
+            onlineLastWinnerRef.current,
+            movingPlayer,
+          );
+          const roundResult: OnlineRoundResult = {
+            roundId: nextRoundId,
+            winner: movingPlayer,
+            delta: scoring.delta,
+            isRematch: scoring.isRematch,
+            isRevenge: scoring.isRevenge,
+          };
+          onlineRoundIdRef.current = nextRoundId;
+          onlineLastWinnerRef.current = movingPlayer;
+          setLastOnlineResult(roundResult);
+
           void firebaseClientRef.current?.pushGameState({
             board: nextBoard,
             currentPlayer: movingPlayer,
@@ -328,6 +425,9 @@ export function useGame() {
             gameOver: true,
             winningLine: [...winLine],
             lastPlacedOrMovedIndex: movedIndex,
+            roundId: nextRoundId,
+            lastWinner: movingPlayer,
+            lastResult: roundResult,
             onError: showToast,
           });
         }
@@ -610,6 +710,10 @@ export function useGame() {
   const resetOnlineUiState = useCallback(() => {
     setOnlineRoomCode(null);
     setOnlineRole(null);
+    onlineRoleRef.current = null;
+    onlineRoundIdRef.current = 0;
+    onlineLastWinnerRef.current = null;
+    setLastOnlineResult(null);
     setOnlineNicknames({ X: '', O: '' });
     setOnlineOpponentConnected(false);
     setOnlineStatusLabel(isFirebaseConfigured ? 'Siap' : 'Config Belum Diisi');
@@ -626,6 +730,7 @@ export function useGame() {
         showToast(message);
       },
       onOpponentLeft: () => {
+        onlineLastWinnerRef.current = null;
         showToast('Koneksi lawan terputus.');
       },
       onRoomClosed: (code) => {
@@ -636,9 +741,12 @@ export function useGame() {
       },
       onToast: showToast,
       onRoomUpdate: (snapshot) => {
+        onlineRoundIdRef.current = snapshot.roundId;
+        onlineLastWinnerRef.current = snapshot.lastWinner;
         setOnlineRoomCode(snapshot.roomCode);
         setOnlineOpponentConnected(snapshot.opponentConnected);
         setOnlineNicknames(snapshot.nicknames);
+        setLastOnlineResult(snapshot.lastResult);
         setBoard(snapshot.board);
         setCurrentPlayer(snapshot.currentPlayer);
         setScores(snapshot.scores);
@@ -653,6 +761,26 @@ export function useGame() {
         );
         if (!snapshot.gameOver) {
           resetWinFx();
+        } else if (snapshot.lastResult && onlineRoleRef.current) {
+          const roundKey = `${snapshot.roomCode}:${snapshot.lastResult.roundId}`;
+          if (!processedRoundsRef.current.has(roundKey)) {
+            saveProcessedRoundKey(roundKey, processedRoundsRef.current);
+            const myRole = onlineRoleRef.current;
+            const won = snapshot.lastResult.winner === myRole;
+            const myName =
+              snapshot.nicknames[myRole] || nicknameRef.current || 'Pemain';
+            showToast(formatOnlineResultToast(snapshot.lastResult, myRole));
+            void firebaseClientRef.current
+              ?.recordPlayerMatchResult({
+                playerId: playerIdRef.current,
+                nickname: myName,
+                won,
+                delta: snapshot.lastResult.delta,
+              })
+              .then((updated) => {
+                if (updated) setPlayerStats(updated);
+              });
+          }
         }
         setSelectedIndex(null);
         setValidMoves([]);
@@ -711,6 +839,9 @@ export function useGame() {
       }
       setOnlineRoomCode(result.roomCode);
       setOnlineRole(result.role);
+      onlineRoleRef.current = result.role;
+      onlineRoundIdRef.current = 0;
+      onlineLastWinnerRef.current = null;
       setOnlineNicknames({ X: result.nickname, O: '' });
       setOnlineOpponentConnected(false);
     }
@@ -734,6 +865,7 @@ export function useGame() {
         }
         setOnlineRoomCode(result.roomCode);
         setOnlineRole(result.role);
+        onlineRoleRef.current = result.role;
       }
     },
     [buildFirebaseCallbacks, nickname],
@@ -774,6 +906,12 @@ export function useGame() {
     animTrigger,
     shakeTrigger,
     toast,
+    playerId: playerIdRef.current,
+    playerStats,
+    leaderboard,
+    isLeaderboardLoading,
+    leaderboardError,
+    lastOnlineResult,
     nickname,
     onlineNicknames,
     onlineRoomCode,
@@ -782,6 +920,7 @@ export function useGame() {
     onlineStatusLabel,
     onlineStatusTone,
     setNickname,
+    refreshLeaderboard,
     setGameMode,
     setAiDifficulty,
     handleCellClick,

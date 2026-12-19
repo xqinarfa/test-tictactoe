@@ -5,17 +5,25 @@ import {
   onDisconnect,
   onValue,
   ref,
+  runTransaction,
   serverTimestamp,
   set,
   update,
   type Database,
   type Unsubscribe,
 } from 'firebase/database';
+import {
+  applyMatchResultToStats,
+  createEmptyPlayerStats,
+} from '../engine/scoring';
 import type {
   Board,
+  LeaderboardEntry,
   OnlineRoomSnapshot,
+  OnlineRoundResult,
   OnlineStatusTone,
   Player,
+  PlayerStats,
 } from '../types/game';
 
 const firebaseConfig = {
@@ -80,6 +88,24 @@ export interface FirebaseRoomCallbacks {
 
 export const NICKNAME_MIN_LENGTH = 2;
 export const NICKNAME_MAX_LENGTH = 14;
+const PLAYER_ID_STORAGE_KEY = 'player_id';
+
+export function getOrCreatePlayerId(): string {
+  try {
+    const existing = localStorage.getItem(PLAYER_ID_STORAGE_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+      return existing;
+    }
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(PLAYER_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
 
 export function sanitizeNickname(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ').slice(0, NICKNAME_MAX_LENGTH);
@@ -102,6 +128,46 @@ interface RawRoomData {
   lastPlacedOrMovedIndex?: number;
   players?: { X?: boolean; O?: boolean };
   nicknames?: { X?: string; O?: string };
+  roundId?: number;
+  lastWinner?: string | null;
+  lastResult?: Partial<OnlineRoundResult> | null;
+}
+
+interface RawLeaderboardRecord {
+  nickname?: string;
+  points?: number;
+  wins?: number;
+  losses?: number;
+  currentStreak?: number;
+  bestStreak?: number;
+  updatedAt?: number;
+}
+
+function normalizePlayerStats(raw: RawLeaderboardRecord | null | undefined): PlayerStats {
+  if (!raw) return createEmptyPlayerStats();
+  return {
+    points: Math.max(0, Number(raw.points ?? 0) || 0),
+    wins: Math.max(0, Number(raw.wins ?? 0) || 0),
+    losses: Math.max(0, Number(raw.losses ?? 0) || 0),
+    currentStreak: Math.max(0, Number(raw.currentStreak ?? 0) || 0),
+    bestStreak: Math.max(0, Number(raw.bestStreak ?? 0) || 0),
+  };
+}
+
+function parseOnlineRoundResult(raw: RawRoomData['lastResult']): OnlineRoundResult | null {
+  if (!raw || (raw.winner !== 'X' && raw.winner !== 'O')) return null;
+  const roundId = Number(raw.roundId);
+  const delta = Number(raw.delta);
+  if (!Number.isFinite(roundId) || roundId <= 0 || !Number.isFinite(delta) || delta <= 0) {
+    return null;
+  }
+  return {
+    roundId,
+    winner: raw.winner,
+    delta,
+    isRematch: Boolean(raw.isRematch),
+    isRevenge: Boolean(raw.isRevenge),
+  };
 }
 
 export class FirebaseRoomClient {
@@ -181,6 +247,20 @@ export class FirebaseRoomClient {
             ? data.lastPlacedOrMovedIndex
             : null;
 
+        const lastWinner: Player | null =
+          data.lastWinner === 'X' || data.lastWinner === 'O'
+            ? data.lastWinner
+            : null;
+        const roundId = Math.max(0, Number(data.roundId ?? 0) || 0);
+        const lastResult = parseOnlineRoundResult(data.lastResult);
+
+        if (wasOpponentConnected && !bothConnected && this.roomCode) {
+          // Reset lastWinner saat lawan keluar agar lawan baru mulai sebagai game pertama (+25/-25)
+          void update(ref(db, `rooms/${this.roomCode}`), {
+            lastWinner: null,
+          }).catch(() => {});
+        }
+
         callbacks.onRoomUpdate({
           roomCode: code,
           opponentConnected: bothConnected,
@@ -195,6 +275,9 @@ export class FirebaseRoomClient {
           gameOver: Boolean(data.gameOver),
           winningLine,
           lastPlacedOrMovedIndex: lastIdx,
+          roundId,
+          lastWinner: bothConnected ? lastWinner : null,
+          lastResult,
         });
       },
       (err) => {
@@ -247,6 +330,9 @@ export class FirebaseRoomClient {
         lastPlacedOrMovedIndex: -1,
         players: { X: true, O: false },
         nicknames: { X: nickname, O: '' },
+        roundId: 0,
+        lastWinner: null,
+        lastResult: null,
         updatedAt: serverTimestamp(),
       });
 
@@ -314,6 +400,8 @@ export class FirebaseRoomClient {
       await update(ref(db, `rooms/${code}`), {
         [`players/${assignedRole}`]: true,
         [`nicknames/${assignedRole}`]: nickname,
+        lastWinner: null,
+        lastResult: null,
         updatedAt: serverTimestamp(),
       });
       onDisconnect(ref(db, `rooms/${code}/players/${assignedRole}`)).set(false);
@@ -339,11 +427,14 @@ export class FirebaseRoomClient {
     gameOver: boolean;
     winningLine: number[];
     lastPlacedOrMovedIndex: number | null;
+    roundId?: number;
+    lastWinner?: Player | null;
+    lastResult?: OnlineRoundResult | null;
     onError: (message: string) => void;
   }): Promise<void> {
     if (!isFirebaseConfigured || !this.roomCode) return;
     try {
-      await update(ref(getDb(), `rooms/${this.roomCode}`), {
+      const payload: Record<string, unknown> = {
         boardStr: encodeBoard(params.board),
         currentPlayer: params.currentPlayer,
         scores: params.scores,
@@ -354,11 +445,87 @@ export class FirebaseRoomClient {
             ? params.lastPlacedOrMovedIndex
             : -1,
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (params.roundId !== undefined) {
+        payload.roundId = params.roundId;
+      }
+      if (params.lastWinner !== undefined) {
+        payload.lastWinner = params.lastWinner;
+      }
+      if (params.lastResult !== undefined) {
+        payload.lastResult = params.lastResult;
+      }
+      await update(ref(getDb(), `rooms/${this.roomCode}`), payload);
     } catch (err) {
       console.error('Gagal sinkronisasi langkah ke Firebase:', err);
       params.onError('Gagal mengirim langkah ke Firebase.');
     }
+  }
+
+  async recordPlayerMatchResult(params: {
+    playerId: string;
+    nickname: string;
+    won: boolean;
+    delta: number;
+  }): Promise<PlayerStats | null> {
+    if (!isFirebaseConfigured) return null;
+    try {
+      const entryRef = ref(getDb(), `leaderboard/${params.playerId}`);
+      const cleanName = sanitizeNickname(params.nickname) || 'Pemain';
+      const txResult = await runTransaction(
+        entryRef,
+        (current: RawLeaderboardRecord | null) => {
+          const updated = applyMatchResultToStats(
+            normalizePlayerStats(current),
+            params.won,
+            params.delta,
+          );
+          return {
+            nickname: cleanName,
+            ...updated,
+            updatedAt: Date.now(),
+          };
+        },
+      );
+      return normalizePlayerStats(txResult.snapshot.val() as RawLeaderboardRecord | null);
+    } catch (err) {
+      console.error('Gagal memperbarui leaderboard Firebase:', err);
+      return null;
+    }
+  }
+
+  async fetchPlayerStats(playerId: string): Promise<PlayerStats> {
+    if (!isFirebaseConfigured) return createEmptyPlayerStats();
+    try {
+      const snapshot = await get(ref(getDb(), `leaderboard/${playerId}`));
+      return normalizePlayerStats(snapshot.val() as RawLeaderboardRecord | null);
+    } catch (err) {
+      console.error('Gagal membaca statistik pemain:', err);
+      return createEmptyPlayerStats();
+    }
+  }
+
+  async fetchLeaderboard(limit = 10): Promise<LeaderboardEntry[]> {
+    if (!isFirebaseConfigured) return [];
+    const snapshot = await get(ref(getDb(), 'leaderboard'));
+    const raw = snapshot.val() as Record<string, RawLeaderboardRecord> | null;
+    if (!raw) return [];
+
+    const entries: LeaderboardEntry[] = Object.entries(raw)
+      .map(([playerId, record]) => ({
+        playerId,
+        nickname: sanitizeNickname(record?.nickname ?? '') || 'Pemain',
+        ...normalizePlayerStats(record),
+        updatedAt: Number(record?.updatedAt ?? 0) || 0,
+      }))
+      .sort((a, b) => {
+        if (b.points !== a.points) return b.points - a.points;
+        if (b.bestStreak !== a.bestStreak) return b.bestStreak - a.bestStreak;
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        return a.losses - b.losses;
+      });
+
+    return entries.slice(0, limit);
   }
 
   async leaveRoom(): Promise<void> {
@@ -371,8 +538,10 @@ export class FirebaseRoomClient {
 
     if (isFirebaseConfigured && code && role) {
       try {
-        await update(ref(getDb(), `rooms/${code}/players`), {
-          [role]: false,
+        await update(ref(getDb(), `rooms/${code}`), {
+          [`players/${role}`]: false,
+          lastWinner: null,
+          lastResult: null,
         });
       } catch {
         // Abaikan jika room sudah dihapus atau koneksi terputus
