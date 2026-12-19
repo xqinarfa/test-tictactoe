@@ -43,7 +43,7 @@ export function StatusBar({
         <div className="flex flex-wrap items-center gap-1.5">
           <span
             className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full transition-[background-color,color] duration-200 ${
-              phaseTone === 'gm' || phaseTone === 'amber' ? 'animate-pulse' : ''
+              phaseTone === 'gm' ? 'animate-pulse' : ''
             }`}
             style={{ backgroundColor: badgeStyle.bg, color: badgeStyle.color }}
           >
@@ -51,24 +51,12 @@ export function StatusBar({
           </span>
           {showLoopBadge && (
             <span
-              className="panel-enter inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full animate-pulse"
+              className="panel-enter text-[11px] font-bold px-2.5 py-0.5 rounded-full"
               style={{
                 backgroundColor: 'var(--amber-soft)',
                 color: 'var(--amber-ink)',
               }}
             >
-              <svg
-                className="w-3 h-3"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
-              </svg>
               Breaking the Loop
             </span>
           )}

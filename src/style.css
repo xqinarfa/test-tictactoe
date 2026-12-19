@@ -14,19 +14,21 @@
     --surface-cell-hover: #efe8da;
     --ink: #171a20;
     --ink-muted: #525965;
-    --ink-faint: #757c88;
+    --ink-faint: #59606c;
     --line: #d6cdbc;
     --line-subtle: #e2dac9;
     --line-strong: #171a20;
     --rail: #cbbda6;
 
     --x: #2355e0;
+    --x-ink: #ffffff;
     --x-soft: #e2e9fc;
-    --o: #d93e2b;
+    --o: #c83523;
+    --o-ink: #ffffff;
     --o-soft: #fde5e1;
-    --valid: #0f855e;
+    --valid: #0a6e4c;
     --valid-soft: #ddf3ea;
-    --amber: #b87807;
+    --amber: #a86b04;
     --amber-soft: #faecd0;
     --amber-ink: #7d4f02;
 
@@ -54,15 +56,17 @@
     --surface-cell-hover: #28303d;
     --ink: #f3efe6;
     --ink-muted: #a6adb9;
-    --ink-faint: #6f7887;
+    --ink-faint: #8c95a4;
     --line: #2d3543;
     --line-subtle: #242b36;
     --line-strong: #f3efe6;
     --rail: #323b4a;
 
     --x: #6695ff;
+    --x-ink: #0b1020;
     --x-soft: rgba(102, 149, 255, 0.16);
     --o: #ff715c;
+    --o-ink: #1c0c09;
     --o-soft: rgba(255, 113, 91, 0.16);
     --valid: #34d399;
     --valid-soft: rgba(52, 211, 153, 0.14);
@@ -123,7 +127,7 @@
     }
 }
 
-/* Surface helpers — declare elevation cleanly via shadow OR border */
+/* Surface helpers: declare elevation cleanly via shadow OR border */
 .board-stage {
     background-color: var(--surface);
     box-shadow: var(--shadow-board);
@@ -301,20 +305,12 @@
 
 .piece-puck-x {
     background-color: var(--x);
-    color: #ffffff;
+    color: var(--x-ink);
 }
 
 .piece-puck-o {
     background-color: var(--o);
-    color: #ffffff;
-}
-
-.dark .piece-puck-x {
-    color: #0b1020;
-}
-
-.dark .piece-puck-o {
-    color: #1c0c09;
+    color: var(--o-ink);
 }
 
 /* Touch-safe hover gating */

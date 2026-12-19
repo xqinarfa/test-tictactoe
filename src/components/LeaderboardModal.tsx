@@ -73,7 +73,7 @@ export function LeaderboardModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup modal"
-            className="btn-ghost-hover inline-flex items-center justify-center w-9 h-9 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
+            className="btn-ghost-hover inline-flex items-center justify-center w-11 h-11 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
             style={{
               backgroundColor: 'var(--surface-sunk)',
               color: 'var(--ink-muted)',
@@ -114,7 +114,7 @@ export function LeaderboardModal({
               role="tab"
               aria-selected={activeTab === 'progress'}
               onClick={() => setActiveTab('progress')}
-              className="relative z-10 min-h-[40px] py-1.5 px-2 rounded-xl text-xs font-bold"
+              className="relative z-10 min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold"
               style={{
                 color: activeTab === 'progress' ? 'var(--ink)' : 'var(--ink-muted)',
               }}
@@ -126,7 +126,7 @@ export function LeaderboardModal({
               role="tab"
               aria-selected={activeTab === 'leaderboard'}
               onClick={() => setActiveTab('leaderboard')}
-              className="relative z-10 min-h-[40px] py-1.5 px-2 rounded-xl text-xs font-bold"
+              className="relative z-10 min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold"
               style={{
                 color:
                   activeTab === 'leaderboard' ? 'var(--ink)' : 'var(--ink-muted)',

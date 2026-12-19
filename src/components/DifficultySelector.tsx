@@ -43,7 +43,7 @@ export function DifficultySelector({
               type="button"
               onClick={() => onChange(level.id)}
               aria-pressed={isActive}
-              className="relative z-10 min-h-[38px] py-1.5 px-2 rounded-xl text-xs font-bold tracking-[-0.01em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--amber)]"
+              className="relative z-10 min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold tracking-[-0.01em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--amber)]"
               style={{
                 color:
                   isActive && level.id === 'gm'

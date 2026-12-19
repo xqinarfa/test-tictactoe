@@ -163,7 +163,7 @@ export function OnlinePanel({
             type="button"
             onClick={handleCreate}
             className="btn-accent-hover w-full min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold"
-            style={{ backgroundColor: 'var(--x)', color: '#ffffff' }}
+            style={{ backgroundColor: 'var(--x)', color: 'var(--x-ink)' }}
           >
             + Buat Room Baru (Jadi X)
           </button>
@@ -231,7 +231,7 @@ export function OnlinePanel({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="btn-ghost-hover text-xs font-bold px-3 py-1.5 rounded-lg"
+                className="btn-ghost-hover min-h-[36px] text-xs font-bold px-3 py-1.5 rounded-lg"
                 style={{
                   backgroundColor: 'var(--surface)',
                   color: 'var(--ink)',
@@ -255,7 +255,7 @@ export function OnlinePanel({
             <button
               type="button"
               onClick={onLeaveRoom}
-              className="shrink-0 text-xs font-bold underline"
+              className="shrink-0 min-h-[36px] px-1 text-xs font-bold underline"
               style={{ color: 'var(--o)' }}
             >
               Keluar

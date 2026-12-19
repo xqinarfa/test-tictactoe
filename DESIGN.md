@@ -18,12 +18,12 @@ Defined in [src/style.css](src/style.css) under `:root` (Light) and `:root.dark`
 | `--surface-cell` | `#f5f0e6` | `#212731` | Board tiles and inputs |
 | `--ink` | `#171a20` | `#f3efe6` | Primary text and active selection |
 | `--ink-muted` | `#525965` | `#a6adb9` | Secondary labels and legends |
-| `--ink-faint` | `#757c88` | `#6f7887` | Coordinate indices and counters |
+| `--ink-faint` | `#59606c` | `#8c95a4` | Coordinate indices and counters |
 | `--rail` | `#cbbda6` | `#323b4a` | Permanent 8-way SVG board rails |
-| `--x` / `--x-soft` | `#2355e0` / `#e2e9fc` | `#6695ff` / `rgba(102,149,255,0.16)` | Player X puck, active card border, eval bar |
-| `--o` / `--o-soft` | `#d93e2b` / `#fde5e1` | `#ff715c` / `rgba(255,113,91,0.16)` | Player O puck, active card border, eval bar |
-| `--valid` / `--valid-soft` | `#0f855e` / `#ddf3ea` | `#34d399` / `rgba(52,211,153,0.14)` | Highlighted slide rails and legal target cells |
-| `--amber` / `--amber-soft` | `#b87807` / `#faecd0` | `#f5b83d` / `rgba(245,184,61,0.15)` | GM Mode, Trophy, streak, toast warnings |
+| `--x` / `--x-ink` / `--x-soft` | `#2355e0` / `#ffffff` / `#e2e9fc` | `#6695ff` / `#0b1020` / `rgba(102,149,255,0.16)` | Player X puck, active card border, eval bar |
+| `--o` / `--o-ink` / `--o-soft` | `#c83523` / `#ffffff` / `#fde5e1` | `#ff715c` / `#1c0c09` / `rgba(255,113,91,0.16)` | Player O puck, active card border, eval bar |
+| `--valid` / `--valid-soft` | `#0a6e4c` / `#ddf3ea` | `#34d399` / `rgba(52,211,153,0.14)` | Highlighted slide rails and legal target cells |
+| `--amber` / `--amber-soft` | `#a86b04` / `#faecd0` | `#f5b83d` / `rgba(245,184,61,0.15)` | GM Mode, Trophy, streak, toast warnings |
 
 ## Typography
 

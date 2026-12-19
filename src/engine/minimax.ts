@@ -41,6 +41,24 @@ function movesEqual(a: Move, b: Move | null): boolean {
   return a.type === b.type && a.from === b.from && a.to === b.to;
 }
 
+function findImmediateWin(moves: Move[], board: Board, player: Player): Move | null {
+  for (const move of moves) {
+    if (checkWinner(player, applyMove(board, move, player))) {
+      return move;
+    }
+  }
+  return null;
+}
+
+function makeSimpleDecision(move: Move): AiDecision {
+  return {
+    move,
+    isBreakingLoop: false,
+    toastMessage: null,
+    moveSig: getMoveSignature(move),
+  };
+}
+
 /**
  * Fungsi Evaluasi Heuristik Papan (sudut pandang O positif, X negatif).
  */
@@ -246,40 +264,16 @@ export function computeAiDecision(
   // 1. Mode Santai (Easy)
   if (difficulty === 'easy') {
     if (Math.random() < 0.4) {
-      for (const move of moves) {
-        const sim = applyMove(board, move, 'O');
-        if (checkWinner('O', sim)) {
-          return {
-            move,
-            isBreakingLoop: false,
-            toastMessage: null,
-            moveSig: getMoveSignature(move),
-          };
-        }
-      }
+      const winMove = findImmediateWin(moves, board, 'O');
+      if (winMove) return makeSimpleDecision(winMove);
     }
-    const randomMove = moves[Math.floor(Math.random() * moves.length)];
-    return {
-      move: randomMove,
-      isBreakingLoop: false,
-      toastMessage: null,
-      moveSig: getMoveSignature(randomMove),
-    };
+    return makeSimpleDecision(moves[Math.floor(Math.random() * moves.length)]);
   }
 
   // 2. Mode Menengah (Medium)
   if (difficulty === 'medium') {
-    for (const move of moves) {
-      const sim = applyMove(board, move, 'O');
-      if (checkWinner('O', sim)) {
-        return {
-          move,
-          isBreakingLoop: false,
-          toastMessage: null,
-          moveSig: getMoveSignature(move),
-        };
-      }
-    }
+    const winMove = findImmediateWin(moves, board, 'O');
+    if (winMove) return makeSimpleDecision(winMove);
 
     let bestScore = -Infinity;
     let bestMoves: Move[] = [];
@@ -295,27 +289,14 @@ export function computeAiDecision(
         bestMoves.push(move);
       }
     }
-    const chosen = bestMoves[Math.floor(Math.random() * bestMoves.length)];
-    return {
-      move: chosen,
-      isBreakingLoop: false,
-      toastMessage: null,
-      moveSig: getMoveSignature(chosen),
-    };
+    return makeSimpleDecision(
+      bestMoves[Math.floor(Math.random() * bestMoves.length)],
+    );
   }
 
   // 3. GM Mode (Hikaru / Gukesh): Deep Minimax + Transposition Table + Hard Anti-Undo + Risk-Taking
-  for (const move of moves) {
-    const sim = applyMove(board, move, 'O');
-    if (checkWinner('O', sim)) {
-      return {
-        move,
-        isBreakingLoop: false,
-        toastMessage: null,
-        moveSig: getMoveSignature(move),
-      };
-    }
-  }
+  const instantWin = findImmediateWin(moves, board, 'O');
+  if (instantWin) return makeSimpleDecision(instantWin);
 
   const positionCounts = new Map<string, number>(positionCountsEntries);
   const searchDepth = countPieces('O', board) < 3 ? 6 : 8;

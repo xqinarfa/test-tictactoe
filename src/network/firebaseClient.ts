@@ -39,10 +39,7 @@ const firebaseConfig = {
 };
 
 export const isFirebaseConfigured =
-  Boolean(firebaseConfig.apiKey) &&
-  !firebaseConfig.apiKey.includes('TEMPEL_') &&
-  Boolean(firebaseConfig.databaseURL) &&
-  !firebaseConfig.databaseURL.includes('TEMPEL_');
+  Boolean(firebaseConfig.apiKey) && Boolean(firebaseConfig.databaseURL);
 
 let database: Database | null = null;
 

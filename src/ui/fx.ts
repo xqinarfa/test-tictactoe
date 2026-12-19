@@ -183,7 +183,7 @@ function showFxBanner(text: string, isWin: boolean): void {
   gsap.killTweensOf(banner);
   banner.textContent = text;
   banner.className = isWin
-    ? 'fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-5 py-2.5 rounded-2xl shadow-lg font-extrabold text-sm sm:text-base tracking-tight text-center whitespace-nowrap bg-[#0f855e] text-white'
+    ? 'fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-5 py-2.5 rounded-2xl shadow-lg font-extrabold text-sm sm:text-base tracking-tight text-center whitespace-nowrap bg-[#0a6e4c] text-white'
     : 'fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-5 py-2.5 rounded-2xl shadow-lg font-extrabold text-sm sm:text-base tracking-tight text-center whitespace-nowrap bg-[#2a1f16] text-[#fcd988]';
 
   gsap.fromTo(
