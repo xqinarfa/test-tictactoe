@@ -43,7 +43,7 @@ export const isFirebaseConfigured =
 
 let database: Database | null = null;
 
-function getDb(): Database {
+export function getFirebaseDb(): Database {
   if (!isFirebaseConfigured) {
     throw new Error('Firebase config belum diisi.');
   }
@@ -53,6 +53,8 @@ function getDb(): Database {
   }
   return database;
 }
+
+const getDb = getFirebaseDb;
 
 export function encodeBoard(board: Board): string {
   return board.map((cell) => cell ?? '_').join('');
@@ -65,7 +67,7 @@ export function decodeBoard(str: unknown): Board {
   return str.split('').map((ch) => (ch === 'X' || ch === 'O' ? ch : null));
 }
 
-function generateFourLetterCode(): string {
+export function generateFourLetterCode(): string {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   let code = '';
   for (let i = 0; i < 4; i++) {

@@ -1,3 +1,5 @@
+export type ActiveGame = 'tictactoe' | 'abc';
+
 export type Player = 'X' | 'O';
 export type CellValue = Player | null;
 export type Board = CellValue[];
@@ -5,6 +7,45 @@ export type Board = CellValue[];
 export type GameMode = 'ai' | 'pvp' | 'online';
 export type AiDifficulty = 'easy' | 'medium' | 'gm';
 export type OnlineStatusTone = 'neutral' | 'amber' | 'emerald' | 'rose';
+
+export type AbcCategoryId =
+  | 'buah'
+  | 'hewan'
+  | 'negara'
+  | 'kota'
+  | 'makanan'
+  | 'benda';
+
+export type AbcCategoryMode = 'random' | AbcCategoryId;
+export type AbcPhase = 'lobby' | 'fingers' | 'answering' | 'reveal' | 'gameover';
+export type AbcAnswerOutcome = 'correct' | 'wrong' | 'empty';
+
+export interface AbcPlayerState {
+  id: string;
+  nickname: string;
+  lives: number;
+  connected: boolean;
+  joinedAt: number;
+  fingerChoice: number | null;
+  answer: string | null;
+  lastRoundOutcome: AbcAnswerOutcome | null;
+}
+
+export interface AbcRoomSnapshot {
+  roomCode: string;
+  hostId: string;
+  phase: AbcPhase;
+  selectedCategoryMode: AbcCategoryMode;
+  roundNumber: number;
+  currentCategory: AbcCategoryId;
+  anchorLetter: string;
+  targetLetter: string | null;
+  totalFingers: number | null;
+  usedLetters: string[];
+  phaseEndsAt: number | null;
+  winnerIds: string[];
+  players: AbcPlayerState[];
+}
 
 export interface PlayerStats {
   points: number;

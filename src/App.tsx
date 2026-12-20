@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { AbcGame } from './components/AbcGame';
 import { Board } from './components/Board';
 import { Controls } from './components/Controls';
 import { DifficultySelector } from './components/DifficultySelector';
 import { EvalBar } from './components/EvalBar';
 import { FxOverlay } from './components/FxOverlay';
+import { GameSwitcher } from './components/GameSwitcher';
 import { Header } from './components/Header';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { ModeSelector } from './components/ModeSelector';
@@ -11,13 +13,32 @@ import { OnlinePanel } from './components/OnlinePanel';
 import { ScoreBoard } from './components/ScoreBoard';
 import { StatusBar, type PhaseTone } from './components/StatusBar';
 import { MAX_PIECES_PER_PLAYER, countPieces } from './engine/rules';
+import { useAbcGame } from './hooks/useAbcGame';
 import { useGame } from './hooks/useGame';
 import { useTheme } from './hooks/useTheme';
+import type { ActiveGame } from './types/game';
 
 export function App() {
   const { isDark, toggleTheme } = useTheme();
   const game = useGame();
+  const [activeGame, setActiveGame] = useState<ActiveGame>('tictactoe');
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
+
+  const abc = useAbcGame({
+    playerId: game.playerId,
+    nickname: game.nickname,
+    onNicknamePersist: game.setNickname,
+  });
+
+  const handleSwitchGame = (nextGame: ActiveGame) => {
+    if (nextGame === activeGame) return;
+    if (activeGame === 'abc' && abc.room) {
+      void abc.leaveRoom();
+    } else if (activeGame === 'tictactoe' && game.onlineRoomCode) {
+      void game.leaveOnlineRoom();
+    }
+    setActiveGame(nextGame);
+  };
 
   const handleOpenLeaderboard = () => {
     setIsLeaderboardOpen(true);
@@ -162,6 +183,16 @@ export function App() {
           onOpenLeaderboard={handleOpenLeaderboard}
         />
 
+        <GameSwitcher activeGame={activeGame} onChange={handleSwitchGame} />
+
+        {activeGame === 'abc' ? (
+          <AbcGame
+            abc={abc}
+            playerId={game.playerId}
+            nickname={game.nickname}
+            onNicknameChange={game.setNickname}
+          />
+        ) : (
         <main className="game-layout">
           {/* Desk Kontrol (Atas di HP, Kanan di Desktop) */}
           <aside className="layout-desk space-y-3" aria-label="Panel Kendali Pertandingan">
@@ -269,6 +300,7 @@ export function App() {
             />
           </div>
         </main>
+        )}
       </div>
     </div>
   );

@@ -336,3 +336,25 @@ export function triggerEndgameFx(
     launchPoopShower(null, loserCardId);
   }
 }
+
+export function triggerAbcEndgameFx(
+  didWin: boolean,
+  winnerName: string | null,
+): void {
+  if (winFxTriggered) return;
+  winFxTriggered = true;
+
+  if (didWin) {
+    launchConfetti(
+      winnerName
+        ? `🎉 ${winnerName} bertahan sampai akhir!`
+        : '🎉 Kamu bertahan sampai akhir!',
+    );
+  } else {
+    launchPoopShower(
+      winnerName
+        ? `💩 Kalah! ${winnerName} pemenangnya!`
+        : '💩 Semua gugur! Disiram Poop!',
+    );
+  }
+}
