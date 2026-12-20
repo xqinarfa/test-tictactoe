@@ -166,74 +166,31 @@ export function LeaderboardModal({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              <div
-                className="rounded-2xl p-3"
-                style={{ border: '1.5px solid var(--line-subtle)' }}
-              >
-                <p
-                  className="text-[11px] font-bold"
-                  style={{ color: 'var(--ink-muted)' }}
+              {[
+                { label: 'Menang', value: playerStats.wins, color: 'var(--valid)' },
+                { label: 'Kalah', value: playerStats.losses, color: 'var(--o)' },
+                { label: 'Win Streak', value: playerStats.currentStreak, color: 'var(--amber)' },
+                { label: `Terbaik (${winRate}% WR)`, value: playerStats.bestStreak, color: 'var(--ink)' },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="rounded-2xl p-3"
+                  style={{ border: '1.5px solid var(--line-subtle)' }}
                 >
-                  Menang
-                </p>
-                <p
-                  className="font-mono-data text-2xl font-bold mt-0.5"
-                  style={{ color: 'var(--valid)' }}
-                >
-                  {playerStats.wins}
-                </p>
-              </div>
-              <div
-                className="rounded-2xl p-3"
-                style={{ border: '1.5px solid var(--line-subtle)' }}
-              >
-                <p
-                  className="text-[11px] font-bold"
-                  style={{ color: 'var(--ink-muted)' }}
-                >
-                  Kalah
-                </p>
-                <p
-                  className="font-mono-data text-2xl font-bold mt-0.5"
-                  style={{ color: 'var(--o)' }}
-                >
-                  {playerStats.losses}
-                </p>
-              </div>
-              <div
-                className="rounded-2xl p-3"
-                style={{ border: '1.5px solid var(--line-subtle)' }}
-              >
-                <p
-                  className="text-[11px] font-bold"
-                  style={{ color: 'var(--ink-muted)' }}
-                >
-                  Win Streak
-                </p>
-                <p
-                  className="font-mono-data text-2xl font-bold mt-0.5"
-                  style={{ color: 'var(--amber)' }}
-                >
-                  {playerStats.currentStreak}
-                </p>
-              </div>
-              <div
-                className="rounded-2xl p-3"
-                style={{ border: '1.5px solid var(--line-subtle)' }}
-              >
-                <p
-                  className="text-[11px] font-bold"
-                  style={{ color: 'var(--ink-muted)' }}
-                >
-                  Terbaik ({winRate}% WR)
-                </p>
-                <p
-                  className="font-mono-data text-2xl font-bold mt-0.5"
-                  style={{ color: 'var(--ink)' }}
-                >
-                  {playerStats.bestStreak}
-                </p>
-              </div>
+                  <p
+                    className="text-[11px] font-bold"
+                    style={{ color: 'var(--ink-muted)' }}
+                  >
+                    {stat.label}
+                  </p>
+                  <p
+                    className="font-mono-data text-2xl font-bold mt-0.5"
+                    style={{ color: stat.color }}
+                  >
+                    {stat.value}
+                  </p>
+                </div>
+              ))}
             </div>
 
             <div

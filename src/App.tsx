@@ -38,7 +38,6 @@ export function App() {
   if (game.gameMode === 'ai') {
     if (game.aiDifficulty === 'easy') labelO = 'AI Santai';
     else if (game.aiDifficulty === 'medium') labelO = 'AI Menengah';
-    else labelO = 'GM AI';
   } else if (game.gameMode === 'pvp') {
     labelX = 'Pemain 1';
     labelO = 'Pemain 2';

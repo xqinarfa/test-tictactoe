@@ -12,7 +12,7 @@ export const WIN_LINES: readonly [number, number, number][] = [
   [2, 4, 6], // Diagonal
 ];
 
-/** 8 arah gerak lurus & diagonal (seperti Ratu di catur) */
+/** 8 arah gerak lurus & diagonal (1 langkah seperti Raja di catur) */
 export const DIRECTIONS: readonly [number, number][] = [
   [-1, -1],
   [-1, 0],

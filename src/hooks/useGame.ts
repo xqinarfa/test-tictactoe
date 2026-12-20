@@ -826,17 +826,21 @@ export function useGame() {
     });
   }, [gameMode, onlineRoomCode, resetLocalState]);
 
+  const persistNickname = useCallback((value: string) => {
+    setNicknameState(value);
+    try {
+      localStorage.setItem(NICKNAME_STORAGE_KEY, value);
+    } catch {
+      // Abaikan jika storage tidak tersedia
+    }
+  }, []);
+
   const createOnlineRoom = useCallback(async () => {
     const client = firebaseClientRef.current;
     if (!client) return;
     const result = await client.createRoom(nickname, buildFirebaseCallbacks());
     if (result) {
-      setNicknameState(result.nickname);
-      try {
-        localStorage.setItem(NICKNAME_STORAGE_KEY, result.nickname);
-      } catch {
-        // Abaikan jika storage tidak tersedia
-      }
+      persistNickname(result.nickname);
       setOnlineRoomCode(result.roomCode);
       setOnlineRole(result.role);
       onlineRoleRef.current = result.role;
@@ -845,7 +849,7 @@ export function useGame() {
       setOnlineNicknames({ X: result.nickname, O: '' });
       setOnlineOpponentConnected(false);
     }
-  }, [buildFirebaseCallbacks, nickname]);
+  }, [buildFirebaseCallbacks, nickname, persistNickname]);
 
   const joinOnlineRoom = useCallback(
     async (code: string) => {
@@ -857,18 +861,13 @@ export function useGame() {
         buildFirebaseCallbacks(),
       );
       if (result) {
-        setNicknameState(result.nickname);
-        try {
-          localStorage.setItem(NICKNAME_STORAGE_KEY, result.nickname);
-        } catch {
-          // Abaikan jika storage tidak tersedia
-        }
+        persistNickname(result.nickname);
         setOnlineRoomCode(result.roomCode);
         setOnlineRole(result.role);
         onlineRoleRef.current = result.role;
       }
     },
-    [buildFirebaseCallbacks, nickname],
+    [buildFirebaseCallbacks, nickname, persistNickname],
   );
 
   const leaveOnlineRoom = useCallback(async () => {
