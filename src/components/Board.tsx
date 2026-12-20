@@ -225,7 +225,7 @@ export function Board({
         <div
           ref={boardRef}
           id="board"
-          className="relative z-10 grid grid-cols-3 gap-3 sm:gap-4 h-full w-full"
+          className="relative z-10 grid grid-cols-3 grid-rows-3 gap-3 sm:gap-4 h-full w-full"
         >
           {board.map((val, i) => {
             const isSelected = selectedIndex === i;
@@ -234,7 +234,7 @@ export function Board({
             const isShaking = shakeTrigger?.index === i;
 
             let classes =
-              'cell-btn relative flex items-center justify-center rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--x)] focus-visible:ring-offset-[var(--surface)] ';
+              'cell-btn relative flex items-center justify-center rounded-2xl min-w-0 min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--x)] focus-visible:ring-offset-[var(--surface)] ';
 
             if (isWinCell) {
               classes += val === 'X' ? 'cell-win-x ' : 'cell-win-o ';
