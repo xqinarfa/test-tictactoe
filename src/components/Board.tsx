@@ -52,7 +52,7 @@ const BASE_RAILS: readonly [number, number][] = (() => {
 function PieceGlyph({ player }: { player: 'X' | 'O' }) {
   return (
     <span
-      className={`piece-puck inline-flex items-center justify-center w-[70%] h-[70%] rounded-full ${
+      className={`piece-puck inline-flex items-center justify-center aspect-square w-[68%] max-h-[72%] rounded-full ${
         player === 'X' ? 'piece-puck-x' : 'piece-puck-o'
       }`}
     >
@@ -234,7 +234,7 @@ export function Board({
             const isShaking = shakeTrigger?.index === i;
 
             let classes =
-              'cell-btn relative flex items-center justify-center rounded-2xl min-w-0 min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--x)] focus-visible:ring-offset-[var(--surface)] ';
+              'cell-btn relative aspect-square flex items-center justify-center rounded-2xl min-w-0 min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--x)] focus-visible:ring-offset-[var(--surface)] ';
 
             if (isWinCell) {
               classes += val === 'X' ? 'cell-win-x ' : 'cell-win-o ';
@@ -274,7 +274,7 @@ export function Board({
                     ref={(el) => {
                       markRefs.current[i] = el;
                     }}
-                    className="pointer-events-none flex items-center justify-center w-full h-full"
+                    className="absolute inset-0 pointer-events-none flex items-center justify-center"
                   >
                     <PieceGlyph player={val} />
                   </span>
