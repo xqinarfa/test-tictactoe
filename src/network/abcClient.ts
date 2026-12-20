@@ -222,11 +222,10 @@ export class AbcRoomClient {
     );
   }
 
-  async createRoom(
-    playerId: string,
+  private validatePrereqs(
     rawNickname: string,
     callbacks: AbcRoomCallbacks,
-  ): Promise<{ roomCode: string; nickname: string } | null> {
+  ): string | null {
     if (!isFirebaseConfigured) {
       callbacks.onToast('Konfigurasi Firebase belum diisi.');
       return null;
@@ -234,10 +233,20 @@ export class AbcRoomClient {
     const nickname = validateNickname(rawNickname);
     if (!nickname) {
       callbacks.onToast(
-        `Nickname wajib diisi (${NICKNAME_MIN_LENGTH}–${NICKNAME_MAX_LENGTH} karakter).`,
+        `Nickname wajib diisi (${NICKNAME_MIN_LENGTH} sampai ${NICKNAME_MAX_LENGTH} karakter).`,
       );
       return null;
     }
+    return nickname;
+  }
+
+  async createRoom(
+    playerId: string,
+    rawNickname: string,
+    callbacks: AbcRoomCallbacks,
+  ): Promise<{ roomCode: string; nickname: string } | null> {
+    const nickname = this.validatePrereqs(rawNickname, callbacks);
+    if (!nickname) return null;
 
     await this.leaveRoom();
     callbacks.onStatusChange('Membuat Room...', 'amber');
@@ -302,17 +311,8 @@ export class AbcRoomClient {
     rawNickname: string,
     callbacks: AbcRoomCallbacks,
   ): Promise<{ roomCode: string; nickname: string } | null> {
-    if (!isFirebaseConfigured) {
-      callbacks.onToast('Konfigurasi Firebase belum diisi.');
-      return null;
-    }
-    const nickname = validateNickname(rawNickname);
-    if (!nickname) {
-      callbacks.onToast(
-        `Nickname wajib diisi (${NICKNAME_MIN_LENGTH}–${NICKNAME_MAX_LENGTH} karakter).`,
-      );
-      return null;
-    }
+    const nickname = this.validatePrereqs(rawNickname, callbacks);
+    if (!nickname) return null;
     const code = rawCode.trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(code)) {
       callbacks.onToast('Masukkan kode room 4 huruf (contoh: ABCD).');

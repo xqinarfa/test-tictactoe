@@ -231,7 +231,7 @@ export function OnlinePanel({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="btn-ghost-hover min-h-[36px] text-xs font-bold px-3 py-1.5 rounded-lg"
+                className="btn-ghost-hover min-h-[44px] text-xs font-bold px-3.5 py-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
                 style={{
                   backgroundColor: 'var(--surface)',
                   color: 'var(--ink)',
@@ -255,7 +255,7 @@ export function OnlinePanel({
             <button
               type="button"
               onClick={onLeaveRoom}
-              className="shrink-0 min-h-[36px] px-1 text-xs font-bold underline"
+              className="shrink-0 min-h-[44px] px-2 text-xs font-bold underline rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--o)]"
               style={{ color: 'var(--o)' }}
             >
               Keluar

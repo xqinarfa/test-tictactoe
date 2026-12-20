@@ -38,6 +38,13 @@ const TONE_STYLES: Record<OnlineStatusTone, { bg: string; color: string }> = {
 
 const FINGER_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
+const OUTCOME_BADGE = {
+  correct: { bg: 'var(--valid-soft)', color: 'var(--valid)', text: 'Benar' },
+  wrong: { bg: 'var(--o-soft)', color: 'var(--o)', text: 'Salah (-1)' },
+  empty: { bg: 'var(--o-soft)', color: 'var(--o)', text: 'Kosong (-1)' },
+  spectator: { bg: 'var(--surface-sunk)', color: 'var(--ink-muted)', text: 'Penonton' },
+} as const;
+
 function LifeHearts({ lives }: { lives: number }) {
   return (
     <span
@@ -236,6 +243,18 @@ export function AbcGame({
 
   const tone = TONE_STYLES[abc.statusTone];
 
+  const toastNode = abc.toast ? (
+    <div
+      ref={toastRef}
+      role="status"
+      aria-live="polite"
+      className="text-xs font-semibold px-3.5 py-2.5 rounded-xl text-center"
+      style={{ backgroundColor: 'var(--amber-soft)', color: 'var(--amber-ink)' }}
+    >
+      {abc.toast.message}
+    </div>
+  ) : null;
+
   // Tampilan sebelum masuk room
   if (!room) {
     return (
@@ -359,17 +378,7 @@ export function AbcGame({
           </div>
         </section>
 
-        {abc.toast && (
-          <div
-            ref={toastRef}
-            role="status"
-            aria-live="polite"
-            className="text-xs font-semibold px-3.5 py-2.5 rounded-xl text-center"
-            style={{ backgroundColor: 'var(--amber-soft)', color: 'var(--amber-ink)' }}
-          >
-            {abc.toast.message}
-          </div>
-        )}
+        {toastNode}
       </main>
     );
   }
@@ -399,7 +408,7 @@ export function AbcGame({
             <button
               type="button"
               onClick={handleCopy}
-              className="btn-ghost-hover min-h-[36px] text-xs font-bold px-3 py-1.5 rounded-lg"
+              className="btn-ghost-hover min-h-[44px] text-xs font-bold px-3.5 py-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
               style={{ backgroundColor: 'var(--surface-sunk)', color: 'var(--ink)' }}
             >
               {copied ? 'Tersalin' : 'Salin'}
@@ -415,7 +424,7 @@ export function AbcGame({
             <button
               type="button"
               onClick={() => void abc.leaveRoom()}
-              className="min-h-[36px] px-1 text-xs font-bold underline"
+              className="min-h-[44px] px-2 text-xs font-bold underline rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--o)]"
               style={{ color: 'var(--o)' }}
             >
               Keluar
@@ -455,7 +464,7 @@ export function AbcGame({
                       type="button"
                       disabled={!isHost}
                       onClick={() => void abc.setCategoryMode(opt.id)}
-                      className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold disabled:opacity-80"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold disabled:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
                       style={{
                         backgroundColor: active ? 'var(--ink)' : 'var(--surface-cell)',
                         color: active ? 'var(--surface)' : 'var(--ink)',
@@ -540,7 +549,7 @@ export function AbcGame({
                       type="button"
                       onClick={() => void abc.submitFingers(num)}
                       aria-pressed={chosen}
-                      className="font-mono-data min-h-[48px] rounded-2xl text-base font-bold"
+                      className="font-mono-data min-h-[48px] rounded-2xl text-base font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
                       style={{
                         backgroundColor: chosen ? 'var(--x)' : 'var(--surface-cell)',
                         color: chosen ? 'var(--x-ink)' : 'var(--ink)',
@@ -712,27 +721,7 @@ export function AbcGame({
 
             <ul className="space-y-2">
               {room.players.map((p) => {
-                const outcome = p.lastRoundOutcome;
-                const badgeBg =
-                  outcome === 'correct'
-                    ? 'var(--valid-soft)'
-                    : outcome === 'wrong' || outcome === 'empty'
-                      ? 'var(--o-soft)'
-                      : 'var(--surface-sunk)';
-                const badgeColor =
-                  outcome === 'correct'
-                    ? 'var(--valid)'
-                    : outcome === 'wrong' || outcome === 'empty'
-                      ? 'var(--o)'
-                      : 'var(--ink-muted)';
-                const badgeText =
-                  outcome === 'correct'
-                    ? 'Benar'
-                    : outcome === 'wrong'
-                      ? 'Salah (-1)'
-                      : outcome === 'empty'
-                        ? 'Kosong (-1)'
-                        : 'Penonton';
+                const badge = OUTCOME_BADGE[p.lastRoundOutcome ?? 'spectator'];
 
                 return (
                   <li
@@ -758,9 +747,9 @@ export function AbcGame({
                     </div>
                     <span
                       className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-lg"
-                      style={{ backgroundColor: badgeBg, color: badgeColor }}
+                      style={{ backgroundColor: badge.bg, color: badge.color }}
                     >
-                      {badgeText}
+                      {badge.text}
                     </span>
                   </li>
                 );
@@ -809,17 +798,7 @@ export function AbcGame({
           </div>
         )}
 
-        {abc.toast && (
-          <div
-            ref={toastRef}
-            role="status"
-            aria-live="polite"
-            className="text-xs font-semibold px-3.5 py-2.5 rounded-xl text-center"
-            style={{ backgroundColor: 'var(--amber-soft)', color: 'var(--amber-ink)' }}
-          >
-            {abc.toast.message}
-          </div>
-        )}
+        {toastNode}
       </section>
 
       {/* Kolom Kanan: Daftar Pemain & Nyawa */}
