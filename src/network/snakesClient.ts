@@ -369,7 +369,16 @@ export class SnakesRoomClient {
       patch.hostId = steward.id;
     }
 
-    if (snap.phase === 'playing') {
+    if (snap.phase === 'lobby') {
+      const disconnected = snap.players.filter((p) => !p.connected);
+      for (const p of disconnected) {
+        patch[`players/${p.id}`] = null;
+      }
+      if (disconnected.length > 0) {
+        const names = disconnected.map((p) => p.nickname).join(', ');
+        cb.onToast(`${names} keluar dari room.`);
+      }
+    } else if (snap.phase === 'playing') {
       const turnPlayer = snap.players[snap.turnIndex];
       if (!turnPlayer || !turnPlayer.connected) {
         const nextIdx = findNextTurnIndex(snap.players, snap.turnIndex);

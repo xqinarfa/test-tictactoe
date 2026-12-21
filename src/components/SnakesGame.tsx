@@ -382,20 +382,23 @@ export function SnakesGame({
                   </div>
                 </div>
 
-                {snakes.phase === 'lobby' && snakes.isHost && (
-                  <button
-                    type="button"
-                    disabled={snakes.players.length < SNAKES_MIN_PLAYERS}
-                    onClick={() => void snakes.startOnlineGame()}
-                    className="btn-accent-hover w-full min-h-[44px] rounded-xl text-sm font-extrabold disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
-                    style={{
-                      backgroundColor: 'var(--valid)',
-                      color: '#ffffff',
-                    }}
-                  >
-                    Mulai Game ({snakes.players.length}/4)
-                  </button>
-                )}
+                {snakes.phase === 'lobby' && snakes.isHost && (() => {
+                  const connectedCount = snakes.players.filter((p) => p.connected).length;
+                  return (
+                    <button
+                      type="button"
+                      disabled={connectedCount < SNAKES_MIN_PLAYERS}
+                      onClick={() => void snakes.startOnlineGame()}
+                      className="btn-accent-hover w-full min-h-[44px] rounded-xl text-sm font-extrabold disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
+                      style={{
+                        backgroundColor: 'var(--valid)',
+                        color: '#ffffff',
+                      }}
+                    >
+                      Mulai Game ({connectedCount}/4)
+                    </button>
+                  );
+                })()}
               </div>
             )}
           </section>
