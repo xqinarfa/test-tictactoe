@@ -14,6 +14,7 @@ import {
   SNAKES_PLAYER_COLORS,
   SNAKES_SAFE_SQUARE,
   computeRankings,
+  findNextTurnIndex,
   resolveSnakesTurn,
   rollFairDice,
 } from '../engine/snakesRules';
@@ -184,6 +185,9 @@ export class SnakesRoomClient {
         this.latestSnapshot = normalized;
         cb.onStatusChange(`Room ${code}`, 'emerald');
         cb.onRoomUpdate(normalized);
+
+        // Auto-repair stuck host or turn when a player abruptly closes their tab
+        this.autoRepairRoom(code, normalized, cb);
       },
       (err) => {
         console.error('Snakes Firebase onValue error:', err);
@@ -343,17 +347,60 @@ export class SnakesRoomClient {
     }
   }
 
+  private autoRepairRoom(
+    code: string,
+    snap: SnakesRoomSnapshot,
+    cb: SnakesRoomCallbacks,
+  ): void {
+    const myId = this.playerId;
+    if (!myId) return;
+
+    const connected = snap.players.filter((p) => p.connected);
+    if (connected.length === 0) return;
+
+    // Only the earliest connected player runs repair writes to avoid races
+    const steward = connected[0];
+    if (steward.id !== myId) return;
+
+    const patch: Record<string, unknown> = {};
+    const hostStillConnected = connected.some((p) => p.id === snap.hostId);
+
+    if (!hostStillConnected) {
+      patch.hostId = steward.id;
+    }
+
+    if (snap.phase === 'playing') {
+      const turnPlayer = snap.players[snap.turnIndex];
+      if (!turnPlayer || !turnPlayer.connected) {
+        const nextIdx = findNextTurnIndex(snap.players, snap.turnIndex);
+        patch.turnIndex = nextIdx;
+        patch.bonusRollUsed = false;
+        cb.onToast(
+          `${turnPlayer?.nickname ?? 'Pemain'} keluar, giliran dilanjutkan.`,
+        );
+      }
+    }
+
+    if (Object.keys(patch).length > 0) {
+      patch.updatedAt = serverTimestamp();
+      const db = getFirebaseDb();
+      void update(ref(db, `snakesRooms/${code}`), patch);
+    }
+  }
+
   async startGame(): Promise<void> {
     if (!this.roomCode || !this.latestSnapshot || !this.playerId) return;
     if (this.latestSnapshot.hostId !== this.playerId) return;
-    if (this.latestSnapshot.players.length < SNAKES_MIN_PLAYERS) {
-      this.callbacks?.onToast('Minimal 2 pemain untuk mulai.');
+
+    const activePlayers = this.latestSnapshot.players.filter((p) => p.connected);
+    if (activePlayers.length < SNAKES_MIN_PLAYERS) {
+      this.callbacks?.onToast('Minimal 2 pemain terhubung untuk mulai.');
       return;
     }
 
     const db = getFirebaseDb();
     const playersReset: Record<string, RawSnakesPlayer> = {};
-    for (const p of this.latestSnapshot.players) {
+    for (const p of activePlayers) {
       playersReset[p.id] = {
         ...p,
         position: SNAKES_SAFE_SQUARE,
@@ -414,19 +461,59 @@ export class SnakesRoomClient {
   async leaveRoom(): Promise<void> {
     const code = this.roomCode;
     const pid = this.playerId;
+    const snap = this.latestSnapshot;
     this.cleanupListener();
     this.roomCode = null;
     this.latestSnapshot = null;
 
-    if (code && pid && isFirebaseConfigured) {
-      try {
-        const db = getFirebaseDb();
-        await update(ref(db, `snakesRooms/${code}/players/${pid}`), {
-          connected: false,
-        });
-      } catch {
-        // Ignore disconnect write failures
+    if (!code || !pid || !isFirebaseConfigured) return;
+
+    try {
+      const db = getFirebaseDb();
+      const roomRef = ref(db, `snakesRooms/${code}`);
+      const remaining = snap
+        ? snap.players.filter((p) => p.id !== pid && p.connected)
+        : [];
+
+      if (snap && remaining.length === 0) {
+        await set(roomRef, null);
+        return;
       }
+
+      if (snap?.phase === 'lobby') {
+        const patch: Record<string, unknown> = {
+          [`players/${pid}`]: null,
+          updatedAt: serverTimestamp(),
+        };
+        if (snap.hostId === pid && remaining[0]) {
+          patch.hostId = remaining[0].id;
+        }
+        await update(roomRef, patch);
+        return;
+      }
+
+      const patch: Record<string, unknown> = {
+        [`players/${pid}/connected`]: false,
+        updatedAt: serverTimestamp(),
+      };
+      if (snap) {
+        if (snap.hostId === pid && remaining[0]) {
+          patch.hostId = remaining[0].id;
+        }
+        if (
+          snap.phase === 'playing' &&
+          snap.players[snap.turnIndex]?.id === pid
+        ) {
+          const updatedPlayers = snap.players.map((p) =>
+            p.id === pid ? { ...p, connected: false } : p,
+          );
+          patch.turnIndex = findNextTurnIndex(updatedPlayers, snap.turnIndex);
+          patch.bonusRollUsed = false;
+        }
+      }
+      await update(roomRef, patch);
+    } catch {
+      // Ignore disconnect write failures
     }
   }
 
