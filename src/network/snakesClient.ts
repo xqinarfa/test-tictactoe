@@ -199,12 +199,11 @@ export class SnakesRoomClient {
     cb: SnakesRoomCallbacks,
   ): Promise<boolean> {
     if (!this.ensureReady(cb)) return false;
-    const nickError = validateNickname(rawNickname);
-    if (nickError) {
-      cb.onToast(nickError);
+    const nickname = validateNickname(rawNickname);
+    if (!nickname) {
+      cb.onToast('Isi nickname minimal 2 karakter (maks 14).');
       return false;
     }
-    const nickname = sanitizeNickname(rawNickname);
 
     await this.leaveRoom();
     this.callbacks = cb;
@@ -266,9 +265,9 @@ export class SnakesRoomClient {
     cb: SnakesRoomCallbacks,
   ): Promise<boolean> {
     if (!this.ensureReady(cb)) return false;
-    const nickError = validateNickname(rawNickname);
-    if (nickError) {
-      cb.onToast(nickError);
+    const nickname = validateNickname(rawNickname);
+    if (!nickname) {
+      cb.onToast('Isi nickname minimal 2 karakter (maks 14).');
       return false;
     }
     const code = rawCode.trim().toUpperCase();
@@ -276,7 +275,6 @@ export class SnakesRoomClient {
       cb.onToast('Masukkan kode room 4 huruf (misal: ABCD).');
       return false;
     }
-    const nickname = sanitizeNickname(rawNickname);
 
     await this.leaveRoom();
     this.callbacks = cb;
