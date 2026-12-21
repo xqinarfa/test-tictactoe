@@ -1,3 +1,4 @@
+
 import type { AbcCategoryId } from '../types/game';
 
 export interface AbcCategoryMeta {

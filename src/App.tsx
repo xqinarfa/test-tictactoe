@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/react';
 import { useState } from 'react';
 import { AbcGame } from './components/AbcGame';
 import { Board } from './components/Board';
@@ -302,6 +303,7 @@ export function App() {
         </main>
         )}
       </div>
+      <Analytics />
     </div>
   );
 }
