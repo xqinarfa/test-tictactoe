@@ -378,24 +378,39 @@
     }
 }
 
-/* 2.5D Isometric Snakes & Ladders layout & pawns */
+/* Top-down Snakes & Ladders layout & pawns */
 .snakes-layout {
     display: flex;
     flex-direction: column;
     gap: 1rem;
 }
 
+.snakes-board-stage {
+    width: 100%;
+    margin-inline: auto;
+}
+
 @media (min-width: 1024px) {
     .snakes-layout {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 336px;
-        column-gap: 1.75rem;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        column-gap: 2rem;
         align-items: start;
     }
 
     .snakes-board-col {
         grid-column: 1;
         min-width: 0;
+        align-items: center;
+    }
+
+    .snakes-board-stage {
+        max-width: min(100%, calc(100dvh - 150px));
+    }
+
+    .snakes-board-legend {
+        width: 100%;
+        max-width: min(100%, calc(100dvh - 150px));
     }
 
     .snakes-side-col {

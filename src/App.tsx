@@ -173,7 +173,7 @@ export function App() {
     game.aiDifficulty === 'gm';
 
   return (
-    <div className="min-h-screen w-full px-4 py-5 sm:px-6 sm:py-7 lg:py-9 flex flex-col items-center justify-center">
+    <div className="min-h-screen w-full px-4 py-4 sm:px-6 sm:py-5 lg:py-6 flex flex-col items-center justify-center">
       <FxOverlay />
       <LeaderboardModal
         isOpen={isLeaderboardOpen}
@@ -188,8 +188,8 @@ export function App() {
       />
 
       <div
-        className={`w-full max-w-md flex flex-col gap-5 lg:gap-6 ${
-          activeGame === 'snakes' ? 'lg:max-w-[1060px]' : 'lg:max-w-[920px] lg:gap-7'
+        className={`w-full max-w-md flex flex-col gap-4 lg:gap-4 ${
+          activeGame === 'snakes' ? 'lg:max-w-[1360px]' : 'lg:max-w-[920px]'
         }`}
       >
         <Header

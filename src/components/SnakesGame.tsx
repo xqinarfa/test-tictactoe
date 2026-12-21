@@ -92,7 +92,7 @@ export function SnakesGame({
     <main className="snakes-layout">
       {/* Papan Top-Down 10x10 */}
       <section className="snakes-board-col flex flex-col gap-3">
-        <div className="board-stage rounded-3xl p-2.5 sm:p-4">
+        <div className="snakes-board-stage board-stage rounded-3xl p-2.5 sm:p-3.5">
           {snakes.players.length > 0 ? (
             <SnakesBoard3D
               players={snakes.players}
@@ -125,7 +125,7 @@ export function SnakesGame({
 
         {/* Legenda singkat */}
         <div
-          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11px] font-semibold px-1"
+          className="snakes-board-legend flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11px] font-semibold px-1"
           style={{ color: 'var(--ink-muted)' }}
         >
           <div className="flex flex-wrap items-center gap-3.5">
