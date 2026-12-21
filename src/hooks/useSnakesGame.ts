@@ -1,0 +1,537 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  SNAKES_BOT_NAMES,
+  SNAKES_PLAYER_COLORS,
+  SNAKES_SAFE_SQUARE,
+  computeRankings,
+  resolveSnakesTurn,
+  rollFairDice,
+} from '../engine/snakesRules';
+import { isFirebaseConfigured } from '../network/firebaseClient';
+import {
+  SnakesRoomClient,
+  type SnakesRoomCallbacks,
+} from '../network/snakesClient';
+import type {
+  OnlineStatusTone,
+  SnakesMode,
+  SnakesMoveEvent,
+  SnakesPhase,
+  SnakesPlayerState,
+  SnakesRankingEntry,
+  SnakesRoomSnapshot,
+} from '../types/game';
+import { isReducedMotion, resetWinFx, triggerSnakesEndgameFx } from '../ui/fx';
+
+export interface SnakesToastState {
+  message: string;
+  nonce: number;
+}
+
+function buildLocalPlayers(
+  mode: 'bot' | 'local',
+  count: number,
+  viewerId: string,
+  viewerNickname: string,
+): SnakesPlayerState[] {
+  const players: SnakesPlayerState[] = [];
+  const baseName = viewerNickname.trim() || 'Kamu';
+
+  if (mode === 'bot') {
+    players.push({
+      id: viewerId,
+      nickname: baseName,
+      color: SNAKES_PLAYER_COLORS[0],
+      position: SNAKES_SAFE_SQUARE,
+      isBot: false,
+      connected: true,
+      joinedAt: 0,
+    });
+    for (let i = 0; i < count; i++) {
+      players.push({
+        id: `bot-${i + 1}`,
+        nickname: SNAKES_BOT_NAMES[i] ?? `Bot ${i + 1}`,
+        color: SNAKES_PLAYER_COLORS[(i + 1) % SNAKES_PLAYER_COLORS.length],
+        position: SNAKES_SAFE_SQUARE,
+        isBot: true,
+        connected: true,
+        joinedAt: i + 1,
+      });
+    }
+  } else {
+    for (let i = 0; i < count; i++) {
+      players.push({
+        id: `local-${i + 1}`,
+        nickname: `P${i + 1}`,
+        color: SNAKES_PLAYER_COLORS[i % SNAKES_PLAYER_COLORS.length],
+        position: SNAKES_SAFE_SQUARE,
+        isBot: false,
+        connected: true,
+        joinedAt: i,
+      });
+    }
+  }
+  return players;
+}
+
+function positionsMapFrom(
+  players: readonly SnakesPlayerState[],
+): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const p of players) map[p.id] = p.position;
+  return map;
+}
+
+export function useSnakesGame(params: {
+  playerId: string;
+  nickname: string;
+  onNicknamePersist: (value: string) => void;
+}) {
+  const { playerId, nickname, onNicknamePersist } = params;
+
+  const [mode, setModeState] = useState<SnakesMode>('bot');
+  const [botCount, setBotCountState] = useState<1 | 2 | 3>(1);
+  const [localPlayerCount, setLocalPlayerCountState] = useState<2 | 3 | 4>(2);
+
+  // Local / Bot state
+  const [localPlayers, setLocalPlayers] = useState<SnakesPlayerState[]>(() =>
+    buildLocalPlayers('bot', 1, playerId, nickname),
+  );
+  const [localPhase, setLocalPhase] = useState<SnakesPhase>('playing');
+  const [localTurnIndex, setLocalTurnIndex] = useState(0);
+  const [localBonusUsed, setLocalBonusUsed] = useState(false);
+  const [localWinnerId, setLocalWinnerId] = useState<string | null>(null);
+  const [localRankings, setLocalRankings] = useState<SnakesRankingEntry[]>([]);
+
+  // Online Firebase state
+  const [onlineRoom, setOnlineRoom] = useState<SnakesRoomSnapshot | null>(null);
+  const [onlineStatusLabel, setOnlineStatusLabel] = useState(
+    isFirebaseConfigured ? 'Siap' : 'Config Belum Diisi',
+  );
+  const [onlineStatusTone, setOnlineStatusTone] = useState<OnlineStatusTone>(
+    isFirebaseConfigured ? 'neutral' : 'amber',
+  );
+
+  // Shared animation/display state
+  const [displayPositions, setDisplayPositions] = useState<Record<string, number>>(
+    () => positionsMapFrom(localPlayers),
+  );
+  const [diceValue, setDiceValue] = useState(1);
+  const [rollNonce, setRollNonce] = useState(0);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const [kickedIds, setKickedIds] = useState<string[]>([]);
+  const [highlightedSquare, setHighlightedSquare] = useState<number | null>(null);
+  const [toast, setToast] = useState<SnakesToastState | null>(null);
+
+  const clientRef = useRef<SnakesRoomClient | null>(null);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastNonceRef = useRef(0);
+  const rollIdRef = useRef(0);
+  const lastPlayedRollIdRef = useRef(0);
+  const botTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const animTokenRef = useRef(0);
+
+  const clearTimers = useCallback(() => {
+    for (const t of timersRef.current) clearTimeout(t);
+    timersRef.current = [];
+    if (botTimerRef.current) {
+      clearTimeout(botTimerRef.current);
+      botTimerRef.current = null;
+    }
+  }, []);
+
+  const showToast = useCallback((message: string) => {
+    const nonce = ++toastNonceRef.current;
+    setToast({ message, nonce });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToast((prev) => (prev?.nonce === nonce ? null : prev));
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    const client = new SnakesRoomClient();
+    clientRef.current = client;
+    return () => {
+      clearTimers();
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      client.dispose();
+      clientRef.current = null;
+    };
+  }, [clearTimers]);
+
+  const schedule = useCallback((fn: () => void, ms: number) => {
+    const t = setTimeout(fn, ms);
+    timersRef.current.push(t);
+  }, []);
+
+  const animateMoveEvent = useCallback(
+    (
+      event: SnakesMoveEvent,
+      finalPlayers: SnakesPlayerState[],
+      winnerId: string | null,
+      isLocalSingleScreen: boolean,
+    ) => {
+      const token = ++animTokenRef.current;
+      const reduced = isReducedMotion();
+
+      setDiceValue(event.dice);
+      setRollNonce((n) => n + 1);
+      setKickedIds([]);
+
+      if (reduced) {
+        setDisplayPositions(positionsMapFrom(finalPlayers));
+        setHighlightedSquare(event.finalPos);
+        setIsAnimating(false);
+        if (event.won && winnerId) {
+          const rankings = computeRankings(finalPlayers, winnerId);
+          const loserId = rankings[rankings.length - 1]?.playerId;
+          triggerSnakesEndgameFx({
+            winnerName: event.actorName,
+            isLocalMode: isLocalSingleScreen,
+            didViewerWin: winnerId === playerId,
+            loserCardId: loserId ? `snakes-card-${loserId}` : undefined,
+          });
+        }
+        return;
+      }
+
+      setIsAnimating(true);
+      const diceDelay = 620;
+      const stepMs = 145;
+
+      event.path.forEach((sq, idx) => {
+        schedule(() => {
+          if (animTokenRef.current !== token) return;
+          setDisplayPositions((prev) => ({ ...prev, [event.actorId]: sq }));
+          setHighlightedSquare(sq);
+        }, diceDelay + idx * stepMs);
+      });
+
+      let cursor = diceDelay + event.path.length * stepMs;
+
+      if (event.bounced) {
+        schedule(() => {
+          if (animTokenRef.current !== token) return;
+          showToast('Lewat 100! Memantul mundur.');
+        }, cursor - 80);
+      }
+
+      if (event.jump) {
+        const jumpInfo = event.jump;
+        schedule(() => {
+          if (animTokenRef.current !== token) return;
+          setDisplayPositions((prev) => ({
+            ...prev,
+            [event.actorId]: jumpInfo.to,
+          }));
+          setHighlightedSquare(jumpInfo.to);
+          showToast(
+            jumpInfo.kind === 'ladder'
+              ? `Naik tangga! ${jumpInfo.from} ke ${jumpInfo.to}`
+              : `Kena ular! Turun dari ${jumpInfo.from} ke ${jumpInfo.to}`,
+          );
+        }, cursor + 160);
+        cursor += 460;
+      }
+
+      if (event.kicked.length > 0) {
+        const names = event.kicked.map((k) => k.nickname).join(', ');
+        const ids = event.kicked.map((k) => k.id);
+        schedule(() => {
+          if (animTokenRef.current !== token) return;
+          setKickedIds(ids);
+          setDisplayPositions((prev) => {
+            const next = { ...prev };
+            for (const id of ids) next[id] = SNAKES_SAFE_SQUARE;
+            return next;
+          });
+          showToast(`💥 ${names} ditendang balik ke petak 1!`);
+        }, cursor + 120);
+        cursor += 420;
+      }
+
+      schedule(() => {
+        if (animTokenRef.current !== token) return;
+        setDisplayPositions(positionsMapFrom(finalPlayers));
+        setIsAnimating(false);
+        setKickedIds([]);
+
+        if (event.extraTurn && !event.won) {
+          showToast(`Dapat 6! ${event.actorName} jalan 1× lagi.`);
+        }
+
+        if (event.won && winnerId) {
+          const rankings = computeRankings(finalPlayers, winnerId);
+          const loserId = rankings[rankings.length - 1]?.playerId;
+          triggerSnakesEndgameFx({
+            winnerName: event.actorName,
+            isLocalMode: isLocalSingleScreen,
+            didViewerWin: winnerId === playerId,
+            loserCardId: loserId ? `snakes-card-${loserId}` : undefined,
+          });
+        }
+      }, cursor + 140);
+    },
+    [playerId, schedule, showToast],
+  );
+
+  const resetLocalSession = useCallback(
+    (nextMode: 'bot' | 'local', count: number) => {
+      clearTimers();
+      animTokenRef.current += 1;
+      resetWinFx();
+      const fresh = buildLocalPlayers(nextMode, count, playerId, nickname);
+      setLocalPlayers(fresh);
+      setLocalPhase('playing');
+      setLocalTurnIndex(0);
+      setLocalBonusUsed(false);
+      setLocalWinnerId(null);
+      setLocalRankings([]);
+      setDisplayPositions(positionsMapFrom(fresh));
+      setHighlightedSquare(null);
+      setKickedIds([]);
+      setIsAnimating(false);
+      lastPlayedRollIdRef.current = 0;
+    },
+    [clearTimers, nickname, playerId],
+  );
+
+  const setMode = useCallback(
+    (nextMode: SnakesMode) => {
+      if (mode === 'online' && nextMode !== 'online' && onlineRoom) {
+        void clientRef.current?.leaveRoom();
+        setOnlineRoom(null);
+      }
+      setModeState(nextMode);
+      resetWinFx();
+      if (nextMode === 'bot') {
+        resetLocalSession('bot', botCount);
+      } else if (nextMode === 'local') {
+        resetLocalSession('local', localPlayerCount);
+      } else {
+        clearTimers();
+        setIsAnimating(false);
+      }
+    },
+    [botCount, clearTimers, localPlayerCount, mode, onlineRoom, resetLocalSession],
+  );
+
+  const setBotCount = useCallback(
+    (count: 1 | 2 | 3) => {
+      setBotCountState(count);
+      if (mode === 'bot') resetLocalSession('bot', count);
+    },
+    [mode, resetLocalSession],
+  );
+
+  const setLocalPlayerCount = useCallback(
+    (count: 2 | 3 | 4) => {
+      setLocalPlayerCountState(count);
+      if (mode === 'local') resetLocalSession('local', count);
+    },
+    [mode, resetLocalSession],
+  );
+
+  const executeLocalTurn = useCallback(() => {
+    if (localPhase !== 'playing' || isAnimating) return;
+    const dice = rollFairDice();
+    const nextRollId = ++rollIdRef.current;
+    const result = resolveSnakesTurn({
+      players: localPlayers,
+      turnIndex: localTurnIndex,
+      dice,
+      bonusRollUsed: localBonusUsed,
+      rollId: nextRollId,
+    });
+
+    setLocalPlayers(result.players);
+    setLocalTurnIndex(result.nextTurnIndex);
+    setLocalBonusUsed(result.nextBonusRollUsed);
+    if (result.winnerId) {
+      setLocalPhase('gameover');
+      setLocalWinnerId(result.winnerId);
+      setLocalRankings(result.rankings);
+    }
+
+    animateMoveEvent(
+      result.event,
+      result.players,
+      result.winnerId,
+      mode === 'local',
+    );
+  }, [
+    animateMoveEvent,
+    isAnimating,
+    localBonusUsed,
+    localPhase,
+    localPlayers,
+    localTurnIndex,
+    mode,
+  ]);
+
+  // Bot auto-turn scheduler
+  useEffect(() => {
+    if (mode !== 'bot' || localPhase !== 'playing' || isAnimating) return;
+    const current = localPlayers[localTurnIndex];
+    if (!current || !current.isBot) return;
+
+    botTimerRef.current = setTimeout(() => {
+      executeLocalTurn();
+    }, isReducedMotion() ? 220 : 620);
+
+    return () => {
+      if (botTimerRef.current) {
+        clearTimeout(botTimerRef.current);
+        botTimerRef.current = null;
+      }
+    };
+  }, [executeLocalTurn, isAnimating, localPhase, localPlayers, localTurnIndex, mode]);
+
+  const buildCallbacks = useCallback(
+    (): SnakesRoomCallbacks => ({
+      onStatusChange: (label, tone) => {
+        setOnlineStatusLabel(label);
+        setOnlineStatusTone(tone);
+      },
+      onRoomUpdate: (snapshot) => {
+        setOnlineRoom(snapshot);
+        if (snapshot.phase === 'lobby' || !snapshot.lastEvent) {
+          lastPlayedRollIdRef.current = 0;
+          setDisplayPositions(positionsMapFrom(snapshot.players));
+          setHighlightedSquare(null);
+          setIsAnimating(false);
+          if (snapshot.phase === 'playing') resetWinFx();
+          return;
+        }
+        if (snapshot.lastEvent.rollId > lastPlayedRollIdRef.current) {
+          lastPlayedRollIdRef.current = snapshot.lastEvent.rollId;
+          animateMoveEvent(
+            snapshot.lastEvent,
+            snapshot.players,
+            snapshot.winnerId,
+            false,
+          );
+        }
+      },
+      onRoomClosed: () => {
+        setOnlineRoom(null);
+        showToast('Room Ular Tangga ditutup.');
+      },
+      onToast: showToast,
+    }),
+    [animateMoveEvent, showToast],
+  );
+
+  const createOnlineRoom = useCallback(
+    async (rawNickname: string) => {
+      onNicknamePersist(rawNickname);
+      resetWinFx();
+      await clientRef.current?.createRoom(playerId, rawNickname, buildCallbacks());
+    },
+    [buildCallbacks, onNicknamePersist, playerId],
+  );
+
+  const joinOnlineRoom = useCallback(
+    async (code: string, rawNickname: string) => {
+      onNicknamePersist(rawNickname);
+      resetWinFx();
+      await clientRef.current?.joinRoom(
+        code,
+        playerId,
+        rawNickname,
+        buildCallbacks(),
+      );
+    },
+    [buildCallbacks, onNicknamePersist, playerId],
+  );
+
+  const startOnlineGame = useCallback(async () => {
+    resetWinFx();
+    await clientRef.current?.startGame();
+  }, []);
+
+  const rollDice = useCallback(() => {
+    if (isAnimating) return;
+    if (mode === 'online') {
+      void clientRef.current?.rollDice();
+      return;
+    }
+    const current = localPlayers[localTurnIndex];
+    if (mode === 'bot' && current?.isBot) return;
+    executeLocalTurn();
+  }, [executeLocalTurn, isAnimating, localPlayers, localTurnIndex, mode]);
+
+  const resetGame = useCallback(() => {
+    resetWinFx();
+    if (mode === 'online') {
+      void clientRef.current?.rematch();
+    } else if (mode === 'bot') {
+      resetLocalSession('bot', botCount);
+    } else {
+      resetLocalSession('local', localPlayerCount);
+    }
+  }, [botCount, localPlayerCount, mode, resetLocalSession]);
+
+  const leaveOnlineRoom = useCallback(async () => {
+    await clientRef.current?.leaveRoom();
+    setOnlineRoom(null);
+    setOnlineStatusLabel(isFirebaseConfigured ? 'Siap' : 'Config Belum Diisi');
+    setOnlineStatusTone(isFirebaseConfigured ? 'neutral' : 'amber');
+    resetWinFx();
+  }, []);
+
+  // Unified derived view state
+  const players = mode === 'online' ? (onlineRoom?.players ?? []) : localPlayers;
+  const phase: SnakesPhase =
+    mode === 'online' ? (onlineRoom?.phase ?? 'lobby') : localPhase;
+  const turnIndex =
+    mode === 'online' ? (onlineRoom?.turnIndex ?? 0) : localTurnIndex;
+  const currentTurnPlayer = players[turnIndex] ?? null;
+  const winnerId = mode === 'online' ? (onlineRoom?.winnerId ?? null) : localWinnerId;
+  const rankings =
+    mode === 'online' ? (onlineRoom?.rankings ?? []) : localRankings;
+  const isHost =
+    mode === 'online' ? onlineRoom?.hostId === playerId : true;
+  const canRoll =
+    phase === 'playing' &&
+    !isAnimating &&
+    Boolean(currentTurnPlayer) &&
+    (mode === 'local' ||
+      (mode === 'bot' && !currentTurnPlayer?.isBot) ||
+      (mode === 'online' && currentTurnPlayer?.id === playerId));
+
+  return {
+    mode,
+    setMode,
+    botCount,
+    setBotCount,
+    localPlayerCount,
+    setLocalPlayerCount,
+    players,
+    phase,
+    turnIndex,
+    currentTurnPlayer,
+    winnerId,
+    rankings,
+    isHost,
+    canRoll,
+    displayPositions,
+    diceValue,
+    rollNonce,
+    isAnimating,
+    kickedIds,
+    highlightedSquare,
+    toast,
+    onlineRoom,
+    onlineStatusLabel,
+    onlineStatusTone,
+    createOnlineRoom,
+    joinOnlineRoom,
+    startOnlineGame,
+    leaveOnlineRoom,
+    rollDice,
+    resetGame,
+  };
+}

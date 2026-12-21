@@ -1,4 +1,68 @@
-export type ActiveGame = 'tictactoe' | 'abc';
+export type ActiveGame = 'tictactoe' | 'abc' | 'snakes';
+
+export type SnakesMode = 'bot' | 'local' | 'online';
+export type SnakesPhase = 'lobby' | 'playing' | 'gameover';
+export type SnakesColorKey = 'blue' | 'red' | 'emerald' | 'amber';
+
+export interface SnakesPlayerState {
+  id: string;
+  nickname: string;
+  color: SnakesColorKey;
+  position: number;
+  isBot: boolean;
+  connected: boolean;
+  joinedAt: number;
+}
+
+export interface SnakesJumpInfo {
+  kind: 'ladder' | 'snake';
+  from: number;
+  to: number;
+}
+
+export interface SnakesKickedInfo {
+  id: string;
+  nickname: string;
+  fromPos: number;
+}
+
+export interface SnakesMoveEvent {
+  rollId: number;
+  actorId: string;
+  actorName: string;
+  dice: number;
+  fromPos: number;
+  path: number[];
+  afterStepsPos: number;
+  bounced: boolean;
+  jump: SnakesJumpInfo | null;
+  finalPos: number;
+  kicked: SnakesKickedInfo[];
+  extraTurn: boolean;
+  won: boolean;
+  nextTurnIndex: number;
+}
+
+export interface SnakesRankingEntry {
+  playerId: string;
+  nickname: string;
+  color: SnakesColorKey;
+  position: number;
+  rank: number;
+  isBot: boolean;
+}
+
+export interface SnakesRoomSnapshot {
+  roomCode: string;
+  hostId: string;
+  phase: SnakesPhase;
+  players: SnakesPlayerState[];
+  turnIndex: number;
+  bonusRollUsed: boolean;
+  lastEvent: SnakesMoveEvent | null;
+  winnerId: string | null;
+  rankings: SnakesRankingEntry[];
+}
 
 export type Player = 'X' | 'O';
 export type CellValue = Player | null;

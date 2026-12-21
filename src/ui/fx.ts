@@ -358,3 +358,22 @@ export function triggerAbcEndgameFx(
     );
   }
 }
+
+export function triggerSnakesEndgameFx(params: {
+  winnerName: string;
+  isLocalMode: boolean;
+  didViewerWin: boolean;
+  loserCardId?: string;
+}): void {
+  if (winFxTriggered) return;
+  winFxTriggered = true;
+
+  if (params.isLocalMode) {
+    launchConfetti(`🎉 ${params.winnerName} Juara 1!`);
+    launchPoopShower(null, params.loserCardId);
+  } else if (params.didViewerWin) {
+    launchConfetti(`🎉 ${params.winnerName} Juara 1!`);
+  } else {
+    launchPoopShower(`💩 Kalah! ${params.winnerName} duluan ke 100!`);
+  }
+}

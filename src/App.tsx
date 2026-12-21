@@ -12,10 +12,12 @@ import { LeaderboardModal } from './components/LeaderboardModal';
 import { ModeSelector } from './components/ModeSelector';
 import { OnlinePanel } from './components/OnlinePanel';
 import { ScoreBoard } from './components/ScoreBoard';
+import { SnakesGame } from './components/SnakesGame';
 import { StatusBar, type PhaseTone } from './components/StatusBar';
 import { MAX_PIECES_PER_PLAYER, countPieces } from './engine/rules';
 import { useAbcGame } from './hooks/useAbcGame';
 import { useGame } from './hooks/useGame';
+import { useSnakesGame } from './hooks/useSnakesGame';
 import { useTheme } from './hooks/useTheme';
 import type { ActiveGame } from './types/game';
 
@@ -31,10 +33,18 @@ export function App() {
     onNicknamePersist: game.setNickname,
   });
 
+  const snakes = useSnakesGame({
+    playerId: game.playerId,
+    nickname: game.nickname,
+    onNicknamePersist: game.setNickname,
+  });
+
   const handleSwitchGame = (nextGame: ActiveGame) => {
     if (nextGame === activeGame) return;
     if (activeGame === 'abc' && abc.room) {
       void abc.leaveRoom();
+    } else if (activeGame === 'snakes' && snakes.onlineRoom) {
+      void snakes.leaveOnlineRoom();
     } else if (activeGame === 'tictactoe' && game.onlineRoomCode) {
       void game.leaveOnlineRoom();
     }
@@ -177,7 +187,11 @@ export function App() {
         onRefresh={() => void game.refreshLeaderboard()}
       />
 
-      <div className="w-full max-w-md lg:max-w-[920px] flex flex-col gap-5 lg:gap-7">
+      <div
+        className={`w-full max-w-md flex flex-col gap-5 lg:gap-6 ${
+          activeGame === 'snakes' ? 'lg:max-w-[1060px]' : 'lg:max-w-[920px] lg:gap-7'
+        }`}
+      >
         <Header
           isDark={isDark}
           onToggleTheme={toggleTheme}
@@ -192,6 +206,12 @@ export function App() {
             playerId={game.playerId}
             nickname={game.nickname}
             onNicknameChange={game.setNickname}
+          />
+        ) : activeGame === 'snakes' ? (
+          <SnakesGame
+            snakes={snakes}
+            playerId={game.playerId}
+            initialNickname={game.nickname}
           />
         ) : (
         <main className="game-layout">

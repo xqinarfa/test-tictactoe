@@ -1,0 +1,448 @@
+import {
+  get,
+  onDisconnect,
+  onValue,
+  ref,
+  serverTimestamp,
+  set,
+  update,
+  type Unsubscribe,
+} from 'firebase/database';
+import {
+  SNAKES_MAX_PLAYERS,
+  SNAKES_MIN_PLAYERS,
+  SNAKES_PLAYER_COLORS,
+  SNAKES_SAFE_SQUARE,
+  computeRankings,
+  resolveSnakesTurn,
+  rollFairDice,
+} from '../engine/snakesRules';
+import type {
+  OnlineStatusTone,
+  SnakesColorKey,
+  SnakesMoveEvent,
+  SnakesPhase,
+  SnakesPlayerState,
+  SnakesRoomSnapshot,
+} from '../types/game';
+import {
+  generateFourLetterCode,
+  getFirebaseDb,
+  isFirebaseConfigured,
+  sanitizeNickname,
+  validateNickname,
+} from './firebaseClient';
+
+export interface SnakesRoomCallbacks {
+  onStatusChange: (label: string, tone: OnlineStatusTone) => void;
+  onRoomUpdate: (snapshot: SnakesRoomSnapshot) => void;
+  onRoomClosed: (roomCode: string) => void;
+  onToast: (message: string) => void;
+}
+
+interface RawSnakesPlayer {
+  id?: string;
+  nickname?: string;
+  color?: SnakesColorKey;
+  position?: number;
+  isBot?: boolean;
+  connected?: boolean;
+  joinedAt?: number;
+}
+
+interface RawSnakesRoom {
+  roomCode?: string;
+  hostId?: string;
+  phase?: SnakesPhase;
+  turnIndex?: number;
+  bonusRollUsed?: boolean;
+  rollCounter?: number;
+  lastEvent?: Partial<SnakesMoveEvent> | null;
+  winnerId?: string | null;
+  players?: Record<string, RawSnakesPlayer>;
+}
+
+const VALID_COLORS = new Set<SnakesColorKey>(SNAKES_PLAYER_COLORS);
+
+function normalizePlayers(
+  rawPlayers?: Record<string, RawSnakesPlayer>,
+): SnakesPlayerState[] {
+  if (!rawPlayers || typeof rawPlayers !== 'object') return [];
+  return Object.entries(rawPlayers)
+    .map(([key, p], idx) => ({
+      id: typeof p?.id === 'string' && p.id ? p.id : key,
+      nickname: sanitizeNickname(p?.nickname ?? 'Pemain') || 'Pemain',
+      color:
+        p?.color && VALID_COLORS.has(p.color)
+          ? p.color
+          : SNAKES_PLAYER_COLORS[idx % SNAKES_PLAYER_COLORS.length],
+      position:
+        typeof p?.position === 'number' && p.position >= 1 ? p.position : 1,
+      isBot: Boolean(p?.isBot),
+      connected: p?.connected !== false,
+      joinedAt: typeof p?.joinedAt === 'number' ? p.joinedAt : idx,
+    }))
+    .sort((a, b) => a.joinedAt - b.joinedAt);
+}
+
+function normalizeLastEvent(
+  raw: Partial<SnakesMoveEvent> | null | undefined,
+): SnakesMoveEvent | null {
+  if (!raw || typeof raw.rollId !== 'number' || typeof raw.actorId !== 'string') {
+    return null;
+  }
+  return {
+    rollId: raw.rollId,
+    actorId: raw.actorId,
+    actorName: typeof raw.actorName === 'string' ? raw.actorName : 'Pemain',
+    dice: typeof raw.dice === 'number' ? raw.dice : 1,
+    fromPos: typeof raw.fromPos === 'number' ? raw.fromPos : 1,
+    path: Array.isArray(raw.path) ? raw.path.map(Number) : [],
+    afterStepsPos:
+      typeof raw.afterStepsPos === 'number' ? raw.afterStepsPos : 1,
+    bounced: Boolean(raw.bounced),
+    jump:
+      raw.jump &&
+      (raw.jump.kind === 'ladder' || raw.jump.kind === 'snake') &&
+      typeof raw.jump.from === 'number' &&
+      typeof raw.jump.to === 'number'
+        ? raw.jump
+        : null,
+    finalPos: typeof raw.finalPos === 'number' ? raw.finalPos : 1,
+    kicked: Array.isArray(raw.kicked) ? raw.kicked : [],
+    extraTurn: Boolean(raw.extraTurn),
+    won: Boolean(raw.won),
+    nextTurnIndex:
+      typeof raw.nextTurnIndex === 'number' ? raw.nextTurnIndex : 0,
+  };
+}
+
+function normalizeRoom(
+  code: string,
+  raw: RawSnakesRoom,
+): SnakesRoomSnapshot {
+  const players = normalizePlayers(raw.players);
+  const winnerId =
+    typeof raw.winnerId === 'string' && raw.winnerId ? raw.winnerId : null;
+  const turnIndex =
+    typeof raw.turnIndex === 'number' && players.length > 0
+      ? Math.max(0, Math.min(players.length - 1, raw.turnIndex))
+      : 0;
+
+  return {
+    roomCode: code,
+    hostId: typeof raw.hostId === 'string' ? raw.hostId : (players[0]?.id ?? ''),
+    phase:
+      raw.phase === 'playing' || raw.phase === 'gameover' ? raw.phase : 'lobby',
+    players,
+    turnIndex,
+    bonusRollUsed: Boolean(raw.bonusRollUsed),
+    lastEvent: normalizeLastEvent(raw.lastEvent),
+    winnerId,
+    rankings: computeRankings(players, winnerId),
+  };
+}
+
+export class SnakesRoomClient {
+  private roomCode: string | null = null;
+  private playerId: string | null = null;
+  private unsubscribe: Unsubscribe | null = null;
+  private latestSnapshot: SnakesRoomSnapshot | null = null;
+  private callbacks: SnakesRoomCallbacks | null = null;
+  private rollCounter = 0;
+
+  private ensureReady(cb: SnakesRoomCallbacks): boolean {
+    if (!isFirebaseConfigured) {
+      cb.onStatusChange('Config Belum Diisi', 'amber');
+      cb.onToast('Firebase belum dikonfigurasi.');
+      return false;
+    }
+    return true;
+  }
+
+  private subscribe(code: string, cb: SnakesRoomCallbacks): void {
+    this.cleanupListener();
+    const db = getFirebaseDb();
+    const roomRef = ref(db, `snakesRooms/${code}`);
+
+    this.unsubscribe = onValue(
+      roomRef,
+      (snap) => {
+        if (!snap.exists()) {
+          cb.onRoomClosed(code);
+          this.cleanupListener();
+          this.roomCode = null;
+          this.latestSnapshot = null;
+          cb.onStatusChange('Room Ditutup', 'neutral');
+          return;
+        }
+        const raw = snap.val() as RawSnakesRoom;
+        if (typeof raw.rollCounter === 'number') {
+          this.rollCounter = raw.rollCounter;
+        }
+        const normalized = normalizeRoom(code, raw);
+        this.latestSnapshot = normalized;
+        cb.onStatusChange(`Room ${code}`, 'emerald');
+        cb.onRoomUpdate(normalized);
+      },
+      (err) => {
+        console.error('Snakes Firebase onValue error:', err);
+        cb.onStatusChange('Koneksi Error', 'rose');
+        cb.onToast('Gagal sinkronisasi room Ular Tangga.');
+      },
+    );
+  }
+
+  async createRoom(
+    playerId: string,
+    rawNickname: string,
+    cb: SnakesRoomCallbacks,
+  ): Promise<boolean> {
+    if (!this.ensureReady(cb)) return false;
+    const nickError = validateNickname(rawNickname);
+    if (nickError) {
+      cb.onToast(nickError);
+      return false;
+    }
+    const nickname = sanitizeNickname(rawNickname);
+
+    await this.leaveRoom();
+    this.callbacks = cb;
+    cb.onStatusChange('Membuat Room...', 'amber');
+
+    try {
+      const db = getFirebaseDb();
+      let code = generateFourLetterCode();
+      for (let i = 0; i < 6; i++) {
+        const check = await get(ref(db, `snakesRooms/${code}`));
+        if (!check.exists()) break;
+        code = generateFourLetterCode();
+      }
+
+      const initialPlayer: RawSnakesPlayer = {
+        id: playerId,
+        nickname,
+        color: SNAKES_PLAYER_COLORS[0],
+        position: SNAKES_SAFE_SQUARE,
+        isBot: false,
+        connected: true,
+        joinedAt: Date.now(),
+      };
+
+      await set(ref(db, `snakesRooms/${code}`), {
+        roomCode: code,
+        hostId: playerId,
+        phase: 'lobby',
+        turnIndex: 0,
+        bonusRollUsed: false,
+        rollCounter: 0,
+        winnerId: '',
+        players: { [playerId]: initialPlayer },
+        updatedAt: serverTimestamp(),
+      });
+
+      onDisconnect(
+        ref(db, `snakesRooms/${code}/players/${playerId}/connected`),
+      ).set(false);
+
+      this.roomCode = code;
+      this.playerId = playerId;
+      this.rollCounter = 0;
+      this.subscribe(code, cb);
+      cb.onToast(`Room ${code} dibuat! Bagikan kode ke teman.`);
+      return true;
+    } catch (err) {
+      console.error('Snakes createRoom error:', err);
+      cb.onStatusChange('Error Firebase', 'rose');
+      cb.onToast('Gagal membuat room. Cek koneksi & rules snakesRooms.');
+      return false;
+    }
+  }
+
+  async joinRoom(
+    rawCode: string,
+    playerId: string,
+    rawNickname: string,
+    cb: SnakesRoomCallbacks,
+  ): Promise<boolean> {
+    if (!this.ensureReady(cb)) return false;
+    const nickError = validateNickname(rawNickname);
+    if (nickError) {
+      cb.onToast(nickError);
+      return false;
+    }
+    const code = rawCode.trim().toUpperCase();
+    if (!/^[A-Z]{4}$/.test(code)) {
+      cb.onToast('Masukkan kode room 4 huruf (misal: ABCD).');
+      return false;
+    }
+    const nickname = sanitizeNickname(rawNickname);
+
+    await this.leaveRoom();
+    this.callbacks = cb;
+    cb.onStatusChange('Menghubungkan...', 'amber');
+
+    try {
+      const db = getFirebaseDb();
+      const roomSnap = await get(ref(db, `snakesRooms/${code}`));
+      if (!roomSnap.exists()) {
+        cb.onStatusChange('Siap', 'neutral');
+        cb.onToast(`Room "${code}" tidak ditemukan.`);
+        return false;
+      }
+
+      const raw = roomSnap.val() as RawSnakesRoom;
+      const existingPlayers = normalizePlayers(raw.players);
+      const alreadyIn = existingPlayers.find((p) => p.id === playerId);
+
+      if (!alreadyIn) {
+        if (raw.phase !== 'lobby') {
+          cb.onStatusChange('Siap', 'neutral');
+          cb.onToast('Permainan di room ini sudah dimulai.');
+          return false;
+        }
+        if (existingPlayers.length >= SNAKES_MAX_PLAYERS) {
+          cb.onStatusChange('Siap', 'neutral');
+          cb.onToast(`Room "${code}" sudah penuh (maks 4 pemain).`);
+          return false;
+        }
+
+        const usedColors = new Set(existingPlayers.map((p) => p.color));
+        const freeColor =
+          SNAKES_PLAYER_COLORS.find((c) => !usedColors.has(c)) ??
+          SNAKES_PLAYER_COLORS[existingPlayers.length % SNAKES_PLAYER_COLORS.length];
+
+        await set(ref(db, `snakesRooms/${code}/players/${playerId}`), {
+          id: playerId,
+          nickname,
+          color: freeColor,
+          position: SNAKES_SAFE_SQUARE,
+          isBot: false,
+          connected: true,
+          joinedAt: Date.now(),
+        });
+      } else {
+        await update(ref(db, `snakesRooms/${code}/players/${playerId}`), {
+          nickname,
+          connected: true,
+        });
+      }
+
+      onDisconnect(
+        ref(db, `snakesRooms/${code}/players/${playerId}/connected`),
+      ).set(false);
+
+      this.roomCode = code;
+      this.playerId = playerId;
+      this.subscribe(code, cb);
+      cb.onToast(`Berhasil gabung Room ${code}!`);
+      return true;
+    } catch (err) {
+      console.error('Snakes joinRoom error:', err);
+      cb.onStatusChange('Error Firebase', 'rose');
+      cb.onToast('Gagal gabung room. Cek koneksi & rules snakesRooms.');
+      return false;
+    }
+  }
+
+  async startGame(): Promise<void> {
+    if (!this.roomCode || !this.latestSnapshot || !this.playerId) return;
+    if (this.latestSnapshot.hostId !== this.playerId) return;
+    if (this.latestSnapshot.players.length < SNAKES_MIN_PLAYERS) {
+      this.callbacks?.onToast('Minimal 2 pemain untuk mulai.');
+      return;
+    }
+
+    const db = getFirebaseDb();
+    const playersReset: Record<string, RawSnakesPlayer> = {};
+    for (const p of this.latestSnapshot.players) {
+      playersReset[p.id] = {
+        ...p,
+        position: SNAKES_SAFE_SQUARE,
+      };
+    }
+
+    await update(ref(db, `snakesRooms/${this.roomCode}`), {
+      phase: 'playing',
+      turnIndex: 0,
+      bonusRollUsed: false,
+      winnerId: '',
+      lastEvent: null,
+      players: playersReset,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  async rollDice(): Promise<void> {
+    if (!this.roomCode || !this.latestSnapshot || !this.playerId) return;
+    const snap = this.latestSnapshot;
+    if (snap.phase !== 'playing') return;
+
+    const currentPlayer = snap.players[snap.turnIndex];
+    if (!currentPlayer || currentPlayer.id !== this.playerId) return;
+
+    const dice = rollFairDice();
+    const nextRollId = this.rollCounter + 1;
+    const result = resolveSnakesTurn({
+      players: snap.players,
+      turnIndex: snap.turnIndex,
+      dice,
+      bonusRollUsed: snap.bonusRollUsed,
+      rollId: nextRollId,
+    });
+
+    const playersMap: Record<string, RawSnakesPlayer> = {};
+    for (const p of result.players) {
+      playersMap[p.id] = { ...p };
+    }
+
+    const db = getFirebaseDb();
+    await update(ref(db, `snakesRooms/${this.roomCode}`), {
+      phase: result.winnerId ? 'gameover' : 'playing',
+      turnIndex: result.nextTurnIndex,
+      bonusRollUsed: result.nextBonusRollUsed,
+      rollCounter: nextRollId,
+      winnerId: result.winnerId ?? '',
+      lastEvent: result.event,
+      players: playersMap,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  async rematch(): Promise<void> {
+    await this.startGame();
+  }
+
+  async leaveRoom(): Promise<void> {
+    const code = this.roomCode;
+    const pid = this.playerId;
+    this.cleanupListener();
+    this.roomCode = null;
+    this.latestSnapshot = null;
+
+    if (code && pid && isFirebaseConfigured) {
+      try {
+        const db = getFirebaseDb();
+        await update(ref(db, `snakesRooms/${code}/players/${pid}`), {
+          connected: false,
+        });
+      } catch {
+        // Ignore disconnect write failures
+      }
+    }
+  }
+
+  private cleanupListener(): void {
+    if (this.unsubscribe) {
+      this.unsubscribe();
+      this.unsubscribe = null;
+    }
+  }
+
+  dispose(): void {
+    this.cleanupListener();
+    this.roomCode = null;
+    this.latestSnapshot = null;
+    this.callbacks = null;
+  }
+}
