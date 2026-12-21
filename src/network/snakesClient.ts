@@ -9,6 +9,7 @@ import {
   type Unsubscribe,
 } from 'firebase/database';
 import {
+  SNAKES_MATCH_DURATION_MS,
   SNAKES_MAX_PLAYERS,
   SNAKES_MIN_PLAYERS,
   SNAKES_PLAYER_COLORS,
@@ -16,11 +17,13 @@ import {
   computeRankings,
   findNextTurnIndex,
   resolveSnakesTurn,
+  resolveTimeoutWinner,
   rollFairDice,
 } from '../engine/snakesRules';
 import type {
   OnlineStatusTone,
   SnakesColorKey,
+  SnakesEndReason,
   SnakesMoveEvent,
   SnakesPhase,
   SnakesPlayerState,
@@ -49,6 +52,9 @@ interface RawSnakesPlayer {
   isBot?: boolean;
   connected?: boolean;
   joinedAt?: number;
+  kicksCount?: number;
+  laddersCount?: number;
+  snakesCount?: number;
 }
 
 interface RawSnakesRoom {
@@ -57,6 +63,8 @@ interface RawSnakesRoom {
   phase?: SnakesPhase;
   turnIndex?: number;
   bonusRollUsed?: boolean;
+  endsAt?: number | null;
+  endReason?: SnakesEndReason | string | null;
   rollCounter?: number;
   lastEvent?: Partial<SnakesMoveEvent> | null;
   winnerId?: string | null;
@@ -82,6 +90,9 @@ function normalizePlayers(
       isBot: Boolean(p?.isBot),
       connected: p?.connected !== false,
       joinedAt: typeof p?.joinedAt === 'number' ? p.joinedAt : idx,
+      kicksCount: typeof p?.kicksCount === 'number' ? p.kicksCount : 0,
+      laddersCount: typeof p?.laddersCount === 'number' ? p.laddersCount : 0,
+      snakesCount: typeof p?.snakesCount === 'number' ? p.snakesCount : 0,
     }))
     .sort((a, b) => a.joinedAt - b.joinedAt);
 }
@@ -138,6 +149,11 @@ function normalizeRoom(
     players,
     turnIndex,
     bonusRollUsed: Boolean(raw.bonusRollUsed),
+    endsAt: typeof raw.endsAt === 'number' && raw.endsAt > 0 ? raw.endsAt : null,
+    endReason:
+      raw.endReason === 'finish' || raw.endReason === 'timeout'
+        ? raw.endReason
+        : null,
     lastEvent: normalizeLastEvent(raw.lastEvent),
     winnerId,
     rankings: computeRankings(players, winnerId),
@@ -413,6 +429,9 @@ export class SnakesRoomClient {
       playersReset[p.id] = {
         ...p,
         position: SNAKES_SAFE_SQUARE,
+        kicksCount: 0,
+        laddersCount: 0,
+        snakesCount: 0,
       };
     }
 
@@ -420,9 +439,29 @@ export class SnakesRoomClient {
       phase: 'playing',
       turnIndex: 0,
       bonusRollUsed: false,
+      endsAt: null,
+      endReason: '',
       winnerId: '',
       lastEvent: null,
       players: playersReset,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  async finishByTimeout(): Promise<void> {
+    if (!this.roomCode || !this.latestSnapshot || !this.playerId) return;
+    const snap = this.latestSnapshot;
+    if (snap.phase !== 'playing') return;
+
+    const connected = snap.players.filter((p) => p.connected);
+    if (connected.length === 0 || connected[0].id !== this.playerId) return;
+
+    const { winnerId } = resolveTimeoutWinner(snap.players);
+    const db = getFirebaseDb();
+    await update(ref(db, `snakesRooms/${this.roomCode}`), {
+      phase: 'gameover',
+      endReason: 'timeout',
+      winnerId: winnerId ?? '',
       updatedAt: serverTimestamp(),
     });
   }
@@ -453,6 +492,8 @@ export class SnakesRoomClient {
     const db = getFirebaseDb();
     await update(ref(db, `snakesRooms/${this.roomCode}`), {
       phase: result.winnerId ? 'gameover' : 'playing',
+      endReason: result.winnerId ? 'finish' : '',
+      endsAt: snap.endsAt ?? Date.now() + SNAKES_MATCH_DURATION_MS,
       turnIndex: result.nextTurnIndex,
       bonusRollUsed: result.nextBonusRollUsed,
       rollCounter: nextRollId,

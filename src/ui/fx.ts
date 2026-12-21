@@ -364,16 +364,25 @@ export function triggerSnakesEndgameFx(params: {
   isLocalMode: boolean;
   didViewerWin: boolean;
   loserCardId?: string;
+  endReason?: 'finish' | 'timeout';
 }): void {
   if (winFxTriggered) return;
   winFxTriggered = true;
 
+  const isTimeout = params.endReason === 'timeout';
+  const winMsg = isTimeout
+    ? `Waktu habis! ${params.winnerName} Juara 1!`
+    : `${params.winnerName} Juara 1!`;
+  const loseMsg = isTimeout
+    ? `Waktu habis! ${params.winnerName} memimpin!`
+    : `Kalah! ${params.winnerName} duluan ke 100!`;
+
   if (params.isLocalMode) {
-    launchConfetti(`🎉 ${params.winnerName} Juara 1!`);
+    launchConfetti(`🎉 ${winMsg}`);
     launchPoopShower(null, params.loserCardId);
   } else if (params.didViewerWin) {
-    launchConfetti(`🎉 ${params.winnerName} Juara 1!`);
+    launchConfetti(`🎉 ${winMsg}`);
   } else {
-    launchPoopShower(`💩 Kalah! ${params.winnerName} duluan ke 100!`);
+    launchPoopShower(`💩 ${loseMsg}`);
   }
 }

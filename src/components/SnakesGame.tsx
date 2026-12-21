@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SNAKES_MIN_PLAYERS } from '../engine/snakesRules';
+import { SNAKES_MIN_PLAYERS, formatCountdown } from '../engine/snakesRules';
 import type { useSnakesGame } from '../hooks/useSnakesGame';
 import type { SnakesColorKey, SnakesMode } from '../types/game';
 import { SnakesBoard3D } from './SnakesBoard3D';
@@ -59,7 +59,9 @@ export function SnakesGame({
   } else if (snakes.phase === 'gameover') {
     const winner = snakes.rankings[0];
     statusHeadline = winner
-      ? `${winner.nickname} tepat menyentuh petak 100!`
+      ? snakes.endReason === 'timeout'
+        ? `Waktu habis! ${winner.nickname} memimpin di petak ${winner.position}.`
+        : `${winner.nickname} tepat menyentuh petak 100!`
       : 'Permainan selesai.';
   } else if (snakes.isAnimating) {
     statusHeadline = `${snakes.currentTurnPlayer?.nickname ?? 'Pion'} sedang melangkah...`;
@@ -487,12 +489,36 @@ export function SnakesGame({
           </section>
         )}
 
-        {/* Status Giliran & Toast Inline */}
+        {/* Status Giliran, Timer 7 Menit & Toast Inline */}
         <div
-          className="desk-card rounded-2xl px-4 py-3 text-center space-y-1.5"
+          className="desk-card rounded-2xl px-4 py-3 text-center space-y-2"
           role="status"
           aria-live="polite"
         >
+          {snakes.phase === 'playing' && (
+            <div className="flex items-center justify-center">
+              <span
+                className="font-mono-data inline-flex items-center gap-1.5 text-sm font-extrabold px-3 py-0.5 rounded-full"
+                style={{
+                  backgroundColor:
+                    snakes.secondsLeft < 15
+                      ? 'var(--o-soft)'
+                      : snakes.secondsLeft < 60
+                        ? 'var(--amber-soft)'
+                        : 'var(--surface-sunk)',
+                  color:
+                    snakes.secondsLeft < 15
+                      ? 'var(--o)'
+                      : snakes.secondsLeft < 60
+                        ? 'var(--amber-ink)'
+                        : 'var(--ink)',
+                }}
+                aria-label={`Sisa waktu ${formatCountdown(snakes.secondsLeft)}`}
+              >
+                {formatCountdown(snakes.secondsLeft)}
+              </span>
+            </div>
+          )}
           <p
             className="text-xs sm:text-sm font-extrabold"
             style={{ color: 'var(--ink)' }}
@@ -512,35 +538,102 @@ export function SnakesGame({
           )}
         </div>
 
-        {/* Rekap Ranking Akhir Ronde */}
+        {/* Rekap Ranking Akhir Ronde & Badge Pencapaian */}
         {snakes.phase === 'gameover' && snakes.rankings.length > 0 && (
-          <section className="desk-card rounded-2xl p-3.5 space-y-2 panel-enter">
-            <p
-              className="text-[11px] font-extrabold uppercase tracking-wider"
-              style={{ color: 'var(--ink-muted)' }}
-            >
-              Peringkat Akhir
-            </p>
-            <div className="space-y-1.5">
-              {snakes.rankings.map((entry) => (
-                <div
-                  key={entry.playerId}
-                  className="flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-bold"
-                  style={{
-                    backgroundColor:
-                      entry.rank === 1
-                        ? 'var(--amber-soft)'
-                        : 'var(--surface-cell)',
-                    color: entry.rank === 1 ? 'var(--amber-ink)' : 'var(--ink)',
-                  }}
-                >
-                  <span>
-                    #{entry.rank} {entry.nickname}
-                  </span>
-                  <span className="font-mono-data">Petak {entry.position}</span>
-                </div>
-              ))}
+          <section className="desk-card rounded-2xl p-3.5 space-y-2.5 panel-enter">
+            <div className="flex items-center justify-between gap-2">
+              <p
+                className="text-[11px] font-extrabold uppercase tracking-wider"
+                style={{ color: 'var(--ink-muted)' }}
+              >
+                Peringkat Akhir
+              </p>
+              <span
+                className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                style={{
+                  backgroundColor:
+                    snakes.endReason === 'timeout'
+                      ? 'var(--amber-soft)'
+                      : 'var(--valid-soft)',
+                  color:
+                    snakes.endReason === 'timeout'
+                      ? 'var(--amber-ink)'
+                      : 'var(--valid)',
+                }}
+              >
+                {snakes.endReason === 'timeout'
+                  ? 'Waktu Habis'
+                  : 'Petak 100'}
+              </span>
             </div>
+
+            <div className="space-y-1.5">
+              {snakes.rankings.map((entry) => {
+                const stats = snakes.players.find(
+                  (p) => p.id === entry.playerId,
+                );
+                return (
+                  <div
+                    key={entry.playerId}
+                    className="px-3 py-2 rounded-xl text-xs font-bold space-y-0.5"
+                    style={{
+                      backgroundColor:
+                        entry.rank === 1
+                          ? 'var(--amber-soft)'
+                          : 'var(--surface-cell)',
+                      color:
+                        entry.rank === 1 ? 'var(--amber-ink)' : 'var(--ink)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span>
+                        #{entry.rank} {entry.nickname}
+                      </span>
+                      <span className="font-mono-data">
+                        Petak {entry.position}
+                      </span>
+                    </div>
+                    {stats && (
+                      <p
+                        className="font-mono-data text-[10px] font-semibold"
+                        style={{
+                          color:
+                            entry.rank === 1
+                              ? 'var(--amber-ink)'
+                              : 'var(--ink-faint)',
+                          opacity: 0.85,
+                        }}
+                      >
+                        Tendang {stats.kicksCount ?? 0} · Tangga{' '}
+                        {stats.laddersCount ?? 0} · Ular{' '}
+                        {stats.snakesCount ?? 0}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {snakes.badges.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {snakes.badges.map((b) => (
+                  <span
+                    key={b.id}
+                    className="text-[10px] font-extrabold px-2.5 py-1 rounded-lg"
+                    style={{
+                      backgroundColor:
+                        b.id === 'champion'
+                          ? 'var(--valid-soft)'
+                          : 'var(--surface-sunk)',
+                      color:
+                        b.id === 'champion' ? 'var(--valid)' : 'var(--ink)',
+                    }}
+                  >
+                    {b.label}: {b.nickname}
+                  </span>
+                ))}
+              </div>
+            )}
           </section>
         )}
         {/* Kontrol Dadu 3D & Rematch */}

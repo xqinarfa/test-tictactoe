@@ -4,8 +4,11 @@ import {
   SNAKES_LADDERS,
   SNAKES_SAFE_SQUARE,
   SNAKES_SNAKES,
+  computeRoundBadges,
   computeStepPath,
+  formatCountdown,
   resolveSnakesTurn,
+  resolveTimeoutWinner,
   squareToGrid,
 } from '../snakesRules';
 import type { SnakesPlayerState } from '../../types/game';
@@ -68,6 +71,12 @@ describe('Snakes & Ladders Rules', () => {
     expect(res.bounced).toBe(true);
     expect(res.path).toEqual([99, 100, 99, 98]);
     expect(res.afterStepsPos).toBe(98);
+
+    const from99 = computeStepPath(99, 5);
+    expect(from99.bounced).toBe(true);
+    expect(from99.path).toEqual([100, 99, 98, 97, 96]);
+    expect(from99.afterStepsPos).toBe(96);
+    expect(SNAKES_SNAKES[95]).toBeUndefined();
 
     const exact = computeStepPath(97, 3);
     expect(exact.bounced).toBe(false);
@@ -185,5 +194,49 @@ describe('Snakes & Ladders Rules', () => {
     expect(winRes.rankings[0].rank).toBe(1);
     expect(winRes.rankings[1].playerId).toBe('B');
     expect(winRes.rankings[1].rank).toBe(2);
+  });
+
+  it('tracks kicks, ladders, and snakes stats and resolves timeout winner & badges', () => {
+    const kickedTurn = resolveSnakesTurn({
+      players: [makePlayer('A', 2, 'blue', 'Ani'), makePlayer('B', 6, 'red', 'Budi')],
+      turnIndex: 0,
+      dice: 4,
+      bonusRollUsed: false,
+      rollId: 1,
+    });
+    expect(kickedTurn.players[0].kicksCount).toBe(1);
+
+    const ladderTurn = resolveSnakesTurn({
+      players: kickedTurn.players,
+      turnIndex: 1,
+      dice: 2,
+      bonusRollUsed: false,
+      rollId: 2,
+    });
+    expect(ladderTurn.players[1].laddersCount).toBe(1);
+
+    // Timeout tie at safe square 1 resolves by kicksCount then laddersCount
+    const timeout = resolveTimeoutWinner([
+      { ...makePlayer('A', 1, 'blue', 'Ani'), kicksCount: 2, laddersCount: 1 },
+      { ...makePlayer('B', 1, 'red', 'Budi'), kicksCount: 1, laddersCount: 3 },
+    ]);
+    expect(timeout.winnerId).toBe('A');
+
+    const badges = computeRoundBadges(
+      [
+        { ...makePlayer('A', 40, 'blue', 'Ani'), kicksCount: 2, laddersCount: 1, snakesCount: 0 },
+        { ...makePlayer('B', 20, 'red', 'Budi'), kicksCount: 0, laddersCount: 3, snakesCount: 2 },
+      ],
+      'A',
+      'timeout',
+    );
+    expect(badges.find((b) => b.id === 'champion')?.label).toBe('Juara Waktu');
+    expect(badges.find((b) => b.id === 'kicker')?.nickname).toBe('Ani');
+    expect(badges.find((b) => b.id === 'climber')?.nickname).toBe('Budi');
+    expect(badges.find((b) => b.id === 'snakebite')?.nickname).toBe('Budi');
+
+    expect(formatCountdown(420)).toBe('07:00');
+    expect(formatCountdown(59)).toBe('00:59');
+    expect(formatCountdown(0)).toBe('00:00');
   });
 });

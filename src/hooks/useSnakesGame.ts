@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   SNAKES_BOT_NAMES,
+  SNAKES_MATCH_DURATION_MS,
   SNAKES_PLAYER_COLORS,
   SNAKES_SAFE_SQUARE,
   computeRankings,
+  computeRoundBadges,
   resolveSnakesTurn,
+  resolveTimeoutWinner,
   rollFairDice,
 } from '../engine/snakesRules';
 import { isFirebaseConfigured } from '../network/firebaseClient';
@@ -14,6 +17,7 @@ import {
 } from '../network/snakesClient';
 import type {
   OnlineStatusTone,
+  SnakesEndReason,
   SnakesMode,
   SnakesMoveEvent,
   SnakesPhase,
@@ -102,6 +106,13 @@ export function useSnakesGame(params: {
   const [localBonusUsed, setLocalBonusUsed] = useState(false);
   const [localWinnerId, setLocalWinnerId] = useState<string | null>(null);
   const [localRankings, setLocalRankings] = useState<SnakesRankingEntry[]>([]);
+  const [localEndsAt, setLocalEndsAt] = useState<number | null>(null);
+  const [localEndReason, setLocalEndReason] = useState<SnakesEndReason | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState<number>(
+    Math.ceil(SNAKES_MATCH_DURATION_MS / 1000),
+  );
+  const warnedOneMinRef = useRef(false);
+  const timeoutHandledRef = useRef(false);
 
   // Online Firebase state
   const [onlineRoom, setOnlineRoom] = useState<SnakesRoomSnapshot | null>(null);
@@ -289,6 +300,11 @@ export function useSnakesGame(params: {
       setLocalBonusUsed(false);
       setLocalWinnerId(null);
       setLocalRankings([]);
+      setLocalEndsAt(null);
+      setLocalEndReason(null);
+      setSecondsLeft(Math.ceil(SNAKES_MATCH_DURATION_MS / 1000));
+      warnedOneMinRef.current = false;
+      timeoutHandledRef.current = false;
       setDisplayPositions(positionsMapFrom(fresh));
       setHighlightedSquare(null);
       setKickedIds([]);
@@ -336,6 +352,9 @@ export function useSnakesGame(params: {
 
   const executeLocalTurn = useCallback(() => {
     if (localPhase !== 'playing' || isAnimating) return;
+    if (localEndsAt === null) {
+      setLocalEndsAt(Date.now() + SNAKES_MATCH_DURATION_MS);
+    }
     const dice = rollFairDice();
     const nextRollId = ++rollIdRef.current;
     const result = resolveSnakesTurn({
@@ -352,6 +371,7 @@ export function useSnakesGame(params: {
     if (result.winnerId) {
       setLocalPhase('gameover');
       setLocalWinnerId(result.winnerId);
+      setLocalEndReason('finish');
       setLocalRankings(result.rankings);
     }
 
@@ -365,6 +385,7 @@ export function useSnakesGame(params: {
     animateMoveEvent,
     isAnimating,
     localBonusUsed,
+    localEndsAt,
     localPhase,
     localPlayers,
     localTurnIndex,
@@ -373,7 +394,7 @@ export function useSnakesGame(params: {
 
   // Bot auto-turn scheduler
   useEffect(() => {
-    if (mode !== 'bot' || localPhase !== 'playing' || isAnimating) return;
+    if (mode !== 'bot' || localPhase !== 'playing' || isAnimating || secondsLeft <= 0) return;
     const current = localPlayers[localTurnIndex];
     if (!current || !current.isBot) return;
 
@@ -387,7 +408,52 @@ export function useSnakesGame(params: {
         botTimerRef.current = null;
       }
     };
-  }, [executeLocalTurn, isAnimating, localPhase, localPlayers, localTurnIndex, mode]);
+  }, [executeLocalTurn, isAnimating, localPhase, localPlayers, localTurnIndex, mode, secondsLeft]);
+
+  // Countdown 7-minute timer (works for Bot, Local, and Online synced via endsAt)
+  const activePhaseForTimer: SnakesPhase =
+    mode === 'online' ? (onlineRoom?.phase ?? 'lobby') : localPhase;
+  const activeEndsAt = mode === 'online' ? (onlineRoom?.endsAt ?? null) : localEndsAt;
+
+  useEffect(() => {
+    if (activePhaseForTimer !== 'playing' || !activeEndsAt) return;
+
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((activeEndsAt - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+
+      if (remaining > 0 && remaining <= 60 && !warnedOneMinRef.current) {
+        warnedOneMinRef.current = true;
+        showToast('⏰ 1 menit terakhir! Kejar petak tertinggi!');
+      }
+
+      if (remaining === 0 && !isAnimating && !timeoutHandledRef.current) {
+        timeoutHandledRef.current = true;
+        if (mode === 'online') {
+          void clientRef.current?.finishByTimeout();
+        } else {
+          const { winnerId: wId, rankings: r } = resolveTimeoutWinner(localPlayers);
+          setLocalPhase('gameover');
+          setLocalWinnerId(wId);
+          setLocalEndReason('timeout');
+          setLocalRankings(r);
+          const winnerName = r[0]?.nickname ?? 'Pemain';
+          const loserId = r[r.length - 1]?.playerId;
+          triggerSnakesEndgameFx({
+            winnerName,
+            isLocalMode: mode === 'local',
+            didViewerWin: wId === playerId,
+            loserCardId: loserId ? `snakes-card-${loserId}` : undefined,
+            endReason: 'timeout',
+          });
+        }
+      }
+    };
+
+    tick();
+    const id = setInterval(tick, 400);
+    return () => clearInterval(id);
+  }, [activeEndsAt, activePhaseForTimer, isAnimating, localPlayers, mode, playerId, showToast]);
 
   const buildCallbacks = useCallback(
     (): SnakesRoomCallbacks => ({
@@ -402,8 +468,24 @@ export function useSnakesGame(params: {
           setDisplayPositions(positionsMapFrom(snapshot.players));
           setHighlightedSquare(null);
           setIsAnimating(false);
-          if (snapshot.phase === 'playing') resetWinFx();
+          if (snapshot.phase === 'playing') {
+            warnedOneMinRef.current = false;
+            timeoutHandledRef.current = false;
+            if (!snapshot.endsAt) {
+              setSecondsLeft(Math.ceil(SNAKES_MATCH_DURATION_MS / 1000));
+            }
+            resetWinFx();
+          }
           return;
+        }
+        if (snapshot.phase === 'gameover' && snapshot.endReason === 'timeout' && snapshot.winnerId) {
+          const winner = snapshot.rankings[0];
+          triggerSnakesEndgameFx({
+            winnerName: winner?.nickname ?? 'Pemain',
+            isLocalMode: false,
+            didViewerWin: snapshot.winnerId === playerId,
+            endReason: 'timeout',
+          });
         }
         if (snapshot.lastEvent.rollId > lastPlayedRollIdRef.current) {
           lastPlayedRollIdRef.current = snapshot.lastEvent.rollId;
@@ -492,11 +574,16 @@ export function useSnakesGame(params: {
   const winnerId = mode === 'online' ? (onlineRoom?.winnerId ?? null) : localWinnerId;
   const rankings =
     mode === 'online' ? (onlineRoom?.rankings ?? []) : localRankings;
+  const endReason: SnakesEndReason | null =
+    mode === 'online' ? (onlineRoom?.endReason ?? null) : localEndReason;
+  const badges =
+    phase === 'gameover' ? computeRoundBadges(players, winnerId, endReason) : [];
   const isHost =
     mode === 'online' ? onlineRoom?.hostId === playerId : true;
   const canRoll =
     phase === 'playing' &&
     !isAnimating &&
+    secondsLeft > 0 &&
     Boolean(currentTurnPlayer) &&
     (mode === 'local' ||
       (mode === 'bot' && !currentTurnPlayer?.isBot) ||
@@ -515,6 +602,9 @@ export function useSnakesGame(params: {
     currentTurnPlayer,
     winnerId,
     rankings,
+    badges,
+    endReason,
+    secondsLeft,
     isHost,
     canRoll,
     displayPositions,

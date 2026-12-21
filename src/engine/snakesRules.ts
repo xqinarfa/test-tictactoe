@@ -1,5 +1,7 @@
 import type {
+  SnakesBadge,
   SnakesColorKey,
+  SnakesEndReason,
   SnakesJumpInfo,
   SnakesKickedInfo,
   SnakesMoveEvent,
@@ -12,6 +14,7 @@ export const SNAKES_GRID_DIM = 10;
 export const SNAKES_SAFE_SQUARE = 1;
 export const SNAKES_MIN_PLAYERS = 2;
 export const SNAKES_MAX_PLAYERS = 4;
+export const SNAKES_MATCH_DURATION_MS = 7 * 60 * 1000;
 
 export const SNAKES_BOT_NAMES = ['Bot Budi', 'Bot Susi', 'Bot Ucup'] as const;
 export const SNAKES_PLAYER_COLORS: readonly SnakesColorKey[] = [
@@ -36,7 +39,6 @@ export const SNAKES_LADDERS: Readonly<Record<number, number>> = {
 /** Curated balanced snakes (head -> tail), including dramatic 98 -> 28. */
 export const SNAKES_SNAKES: Readonly<Record<number, number>> = {
   98: 28,
-  95: 56,
   93: 73,
   87: 45,
   64: 19,
@@ -119,6 +121,13 @@ export function findJump(square: number): SnakesJumpInfo | null {
   return null;
 }
 
+export function formatCountdown(secondsLeft: number): string {
+  const safe = Math.max(0, Math.floor(secondsLeft));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export function computeRankings(
   players: readonly SnakesPlayerState[],
   winnerId: string | null = null,
@@ -127,6 +136,10 @@ export function computeRankings(
     if (winnerId && a.id === winnerId) return -1;
     if (winnerId && b.id === winnerId) return 1;
     if (b.position !== a.position) return b.position - a.position;
+    const kickDiff = (b.kicksCount ?? 0) - (a.kicksCount ?? 0);
+    if (kickDiff !== 0) return kickDiff;
+    const ladderDiff = (b.laddersCount ?? 0) - (a.laddersCount ?? 0);
+    if (ladderDiff !== 0) return ladderDiff;
     return a.joinedAt - b.joinedAt;
   });
 
@@ -138,6 +151,65 @@ export function computeRankings(
     rank: idx + 1,
     isBot: p.isBot,
   }));
+}
+
+export function resolveTimeoutWinner(players: readonly SnakesPlayerState[]): {
+  winnerId: string | null;
+  rankings: SnakesRankingEntry[];
+} {
+  const rankings = computeRankings(players, null);
+  return {
+    winnerId: rankings[0]?.playerId ?? null,
+    rankings,
+  };
+}
+
+export function computeRoundBadges(
+  players: readonly SnakesPlayerState[],
+  winnerId: string | null,
+  endReason: SnakesEndReason | null,
+): SnakesBadge[] {
+  const badges: SnakesBadge[] = [];
+  const winner = players.find((p) => p.id === winnerId);
+  if (winner) {
+    badges.push({
+      id: 'champion',
+      label: endReason === 'timeout' ? 'Juara Waktu' : 'Juara 100',
+      playerId: winner.id,
+      nickname: winner.nickname,
+      value: winner.position,
+    });
+  }
+
+  const pickTop = (
+    id: SnakesBadge['id'],
+    label: string,
+    getVal: (p: SnakesPlayerState) => number,
+  ) => {
+    let best: SnakesPlayerState | null = null;
+    let bestVal = 0;
+    for (const p of players) {
+      const v = getVal(p);
+      if (v > bestVal) {
+        bestVal = v;
+        best = p;
+      }
+    }
+    if (best && bestVal >= 1) {
+      badges.push({
+        id,
+        label,
+        playerId: best.id,
+        nickname: best.nickname,
+        value: bestVal,
+      });
+    }
+  };
+
+  pickTop('kicker', 'Tukang Tendang', (p) => p.kicksCount ?? 0);
+  pickTop('climber', 'Raja Tangga', (p) => p.laddersCount ?? 0);
+  pickTop('snakebite', 'Korban Ular', (p) => p.snakesCount ?? 0);
+  return badges;
 }
 
 export function findNextTurnIndex(
@@ -181,7 +253,7 @@ export function resolveSnakesTurn(params: {
   const finalPos = jump ? jump.to : afterStepsPos;
 
   const kicked: SnakesKickedInfo[] = [];
-  const nextPlayers = players.map((p) => {
+  const tempPlayers = players.map((p) => {
     if (p.id === actor.id) {
       return { ...p, position: finalPos };
     }
@@ -191,6 +263,17 @@ export function resolveSnakesTurn(params: {
     }
     return { ...p };
   });
+
+  const nextPlayers = tempPlayers.map((p) =>
+    p.id === actor.id
+      ? {
+          ...p,
+          kicksCount: (p.kicksCount ?? 0) + kicked.length,
+          laddersCount: (p.laddersCount ?? 0) + (jump?.kind === 'ladder' ? 1 : 0),
+          snakesCount: (p.snakesCount ?? 0) + (jump?.kind === 'snake' ? 1 : 0),
+        }
+      : p,
+  );
 
   const won = finalPos === SNAKES_BOARD_SIZE;
   const extraTurn = dice === 6 && !bonusRollUsed && !won;

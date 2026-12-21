@@ -3,6 +3,15 @@ export type ActiveGame = 'tictactoe' | 'abc' | 'snakes';
 export type SnakesMode = 'bot' | 'local' | 'online';
 export type SnakesPhase = 'lobby' | 'playing' | 'gameover';
 export type SnakesColorKey = 'blue' | 'red' | 'emerald' | 'amber';
+export type SnakesEndReason = 'finish' | 'timeout';
+
+export interface SnakesBadge {
+  id: 'champion' | 'kicker' | 'climber' | 'snakebite';
+  label: string;
+  playerId: string;
+  nickname: string;
+  value: number;
+}
 
 export interface SnakesPlayerState {
   id: string;
@@ -12,6 +21,9 @@ export interface SnakesPlayerState {
   isBot: boolean;
   connected: boolean;
   joinedAt: number;
+  kicksCount?: number;
+  laddersCount?: number;
+  snakesCount?: number;
 }
 
 export interface SnakesJumpInfo {
@@ -59,6 +71,8 @@ export interface SnakesRoomSnapshot {
   players: SnakesPlayerState[];
   turnIndex: number;
   bonusRollUsed: boolean;
+  endsAt: number | null;
+  endReason: SnakesEndReason | null;
   lastEvent: SnakesMoveEvent | null;
   winnerId: string | null;
   rankings: SnakesRankingEntry[];
