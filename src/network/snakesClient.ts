@@ -9,6 +9,11 @@ import {
   type Unsubscribe,
 } from 'firebase/database';
 import {
+  applyPowerCard,
+  attachDealtCards,
+  rollDiceWithBuff,
+} from '../engine/snakesCards';
+import {
   SNAKES_MATCH_DURATION_MS,
   SNAKES_MAX_PLAYERS,
   SNAKES_MIN_PLAYERS,
@@ -18,14 +23,17 @@ import {
   findNextTurnIndex,
   resolveSnakesTurn,
   resolveTimeoutWinner,
-  rollFairDice,
 } from '../engine/snakesRules';
 import type {
   OnlineStatusTone,
+  SnakesActiveTurnBuff,
+  SnakesCardEvent,
+  SnakesCardId,
   SnakesColorKey,
   SnakesEndReason,
   SnakesMoveEvent,
   SnakesPhase,
+  SnakesPlayerCard,
   SnakesPlayerState,
   SnakesRoomSnapshot,
 } from '../types/game';
@@ -55,6 +63,10 @@ interface RawSnakesPlayer {
   kicksCount?: number;
   laddersCount?: number;
   snakesCount?: number;
+  cards?: SnakesPlayerCard[];
+  shielded?: boolean;
+  reversedNextRoll?: boolean;
+  frozenTurns?: number;
 }
 
 interface RawSnakesRoom {
@@ -63,6 +75,11 @@ interface RawSnakesRoom {
   phase?: SnakesPhase;
   turnIndex?: number;
   bonusRollUsed?: boolean;
+  activeTurnBuff?: SnakesActiveTurnBuff;
+  cardUsedThisTurn?: boolean;
+  swappedBoardTurnsLeft?: number;
+  cardCounter?: number;
+  lastCardEvent?: Partial<SnakesCardEvent> | null;
   endsAt?: number | null;
   endReason?: SnakesEndReason | string | null;
   rollCounter?: number;
@@ -93,8 +110,51 @@ function normalizePlayers(
       kicksCount: typeof p?.kicksCount === 'number' ? p.kicksCount : 0,
       laddersCount: typeof p?.laddersCount === 'number' ? p.laddersCount : 0,
       snakesCount: typeof p?.snakesCount === 'number' ? p.snakesCount : 0,
+      cards: Array.isArray(p?.cards)
+        ? p.cards
+            .filter((c) => c && typeof c.id === 'string')
+            .map((c) => ({ id: c.id, used: Boolean(c.used) }))
+        : [],
+      shielded: Boolean(p?.shielded),
+      reversedNextRoll: Boolean(p?.reversedNextRoll),
+      frozenTurns: typeof p?.frozenTurns === 'number' ? p.frozenTurns : 0,
     }))
     .sort((a, b) => a.joinedAt - b.joinedAt);
+}
+
+function normalizeLastCardEvent(
+  raw: Partial<SnakesCardEvent> | null | undefined,
+): SnakesCardEvent | null {
+  if (
+    !raw ||
+    typeof raw.eventId !== 'number' ||
+    typeof raw.actorId !== 'string' ||
+    typeof raw.cardId !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    eventId: raw.eventId,
+    actorId: raw.actorId,
+    actorName: typeof raw.actorName === 'string' ? raw.actorName : 'Pemain',
+    cardId: raw.cardId,
+    cardName: typeof raw.cardName === 'string' ? raw.cardName : raw.cardId,
+    category:
+      raw.category === 'buff' ||
+      raw.category === 'attack' ||
+      raw.category === 'area'
+        ? raw.category
+        : 'buff',
+    targetId: typeof raw.targetId === 'string' ? raw.targetId : null,
+    targetName: typeof raw.targetName === 'string' ? raw.targetName : null,
+    newPositions:
+      raw.newPositions && typeof raw.newPositions === 'object'
+        ? raw.newPositions
+        : null,
+    swappedTurnsLeft:
+      typeof raw.swappedTurnsLeft === 'number' ? raw.swappedTurnsLeft : null,
+    summary: typeof raw.summary === 'string' ? raw.summary : '',
+  };
 }
 
 function normalizeLastEvent(
@@ -108,6 +168,20 @@ function normalizeLastEvent(
     actorId: raw.actorId,
     actorName: typeof raw.actorName === 'string' ? raw.actorName : 'Pemain',
     dice: typeof raw.dice === 'number' ? raw.dice : 1,
+    effectiveSteps:
+      typeof raw.effectiveSteps === 'number' ? raw.effectiveSteps : undefined,
+    movedBackward: Boolean(raw.movedBackward),
+    buffApplied:
+      raw.buffApplied === 'double_dice' || raw.buffApplied === 'high_roll'
+        ? raw.buffApplied
+        : null,
+    shieldBlockedSnake: Boolean(raw.shieldBlockedSnake),
+    shieldBlockedKicks: Array.isArray(raw.shieldBlockedKicks)
+      ? raw.shieldBlockedKicks.map(String)
+      : [],
+    skippedPlayers: Array.isArray(raw.skippedPlayers)
+      ? raw.skippedPlayers.map(String)
+      : [],
     fromPos: typeof raw.fromPos === 'number' ? raw.fromPos : 1,
     path: Array.isArray(raw.path) ? raw.path.map(Number) : [],
     afterStepsPos:
@@ -140,6 +214,10 @@ function normalizeRoom(
     typeof raw.turnIndex === 'number' && players.length > 0
       ? Math.max(0, Math.min(players.length - 1, raw.turnIndex))
       : 0;
+  const activeTurnBuff: SnakesActiveTurnBuff =
+    raw.activeTurnBuff === 'double_dice' || raw.activeTurnBuff === 'high_roll'
+      ? raw.activeTurnBuff
+      : null;
 
   return {
     roomCode: code,
@@ -149,6 +227,13 @@ function normalizeRoom(
     players,
     turnIndex,
     bonusRollUsed: Boolean(raw.bonusRollUsed),
+    activeTurnBuff,
+    cardUsedThisTurn: Boolean(raw.cardUsedThisTurn),
+    swappedBoardTurnsLeft:
+      typeof raw.swappedBoardTurnsLeft === 'number'
+        ? Math.max(0, raw.swappedBoardTurnsLeft)
+        : 0,
+    lastCardEvent: normalizeLastCardEvent(raw.lastCardEvent),
     endsAt: typeof raw.endsAt === 'number' && raw.endsAt > 0 ? raw.endsAt : null,
     endReason:
       raw.endReason === 'finish' || raw.endReason === 'timeout'
@@ -167,6 +252,7 @@ export class SnakesRoomClient {
   private latestSnapshot: SnakesRoomSnapshot | null = null;
   private callbacks: SnakesRoomCallbacks | null = null;
   private rollCounter = 0;
+  private cardCounter = 0;
 
   private ensureReady(cb: SnakesRoomCallbacks): boolean {
     if (!isFirebaseConfigured) {
@@ -196,6 +282,9 @@ export class SnakesRoomClient {
         const raw = snap.val() as RawSnakesRoom;
         if (typeof raw.rollCounter === 'number') {
           this.rollCounter = raw.rollCounter;
+        }
+        if (typeof raw.cardCounter === 'number') {
+          this.cardCounter = raw.cardCounter;
         }
         const normalized = normalizeRoom(code, raw);
         this.latestSnapshot = normalized;
@@ -267,6 +356,7 @@ export class SnakesRoomClient {
       this.roomCode = code;
       this.playerId = playerId;
       this.rollCounter = 0;
+      this.cardCounter = 0;
       this.subscribe(code, cb);
       cb.onToast(`Room ${code} dibuat! Bagikan kode ke teman.`);
       return true;
@@ -424,21 +514,29 @@ export class SnakesRoomClient {
     }
 
     const db = getFirebaseDb();
-    const playersReset: Record<string, RawSnakesPlayer> = {};
-    for (const p of activePlayers) {
-      playersReset[p.id] = {
+    const dealtPlayers = attachDealtCards(
+      activePlayers.map((p) => ({
         ...p,
         position: SNAKES_SAFE_SQUARE,
         kicksCount: 0,
         laddersCount: 0,
         snakesCount: 0,
-      };
+      })),
+    );
+    const playersReset: Record<string, RawSnakesPlayer> = {};
+    for (const p of dealtPlayers) {
+      playersReset[p.id] = { ...p };
     }
 
     await update(ref(db, `snakesRooms/${this.roomCode}`), {
       phase: 'playing',
       turnIndex: 0,
       bonusRollUsed: false,
+      activeTurnBuff: null,
+      cardUsedThisTurn: false,
+      swappedBoardTurnsLeft: 0,
+      cardCounter: 0,
+      lastCardEvent: null,
       endsAt: null,
       endReason: '',
       winnerId: '',
@@ -446,6 +544,53 @@ export class SnakesRoomClient {
       players: playersReset,
       updatedAt: serverTimestamp(),
     });
+  }
+
+  async playCard(
+    cardId: SnakesCardId,
+    targetPlayerId?: string | null,
+  ): Promise<boolean> {
+    if (!this.roomCode || !this.latestSnapshot || !this.playerId) return false;
+    const snap = this.latestSnapshot;
+    if (snap.phase !== 'playing') return false;
+
+    const currentPlayer = snap.players[snap.turnIndex];
+    if (!currentPlayer || currentPlayer.id !== this.playerId) return false;
+
+    const nextEventId = this.cardCounter + 1;
+    const result = applyPowerCard({
+      players: snap.players,
+      turnIndex: snap.turnIndex,
+      cardId,
+      targetPlayerId: targetPlayerId ?? null,
+      activeTurnBuff: snap.activeTurnBuff ?? null,
+      cardUsedThisTurn: Boolean(snap.cardUsedThisTurn),
+      bonusRollUsed: snap.bonusRollUsed,
+      swappedBoardTurnsLeft: snap.swappedBoardTurnsLeft ?? 0,
+      eventId: nextEventId,
+    });
+
+    if (!result.ok) {
+      this.callbacks?.onToast(result.reason);
+      return false;
+    }
+
+    const playersMap: Record<string, RawSnakesPlayer> = {};
+    for (const p of result.players) {
+      playersMap[p.id] = { ...p };
+    }
+
+    const db = getFirebaseDb();
+    await update(ref(db, `snakesRooms/${this.roomCode}`), {
+      activeTurnBuff: result.activeTurnBuff,
+      cardUsedThisTurn: true,
+      swappedBoardTurnsLeft: result.swappedBoardTurnsLeft,
+      cardCounter: nextEventId,
+      lastCardEvent: result.event,
+      players: playersMap,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
   }
 
   async finishByTimeout(): Promise<void> {
@@ -474,7 +619,8 @@ export class SnakesRoomClient {
     const currentPlayer = snap.players[snap.turnIndex];
     if (!currentPlayer || currentPlayer.id !== this.playerId) return;
 
-    const dice = rollFairDice();
+    const activeBuff = snap.activeTurnBuff ?? null;
+    const dice = rollDiceWithBuff(activeBuff);
     const nextRollId = this.rollCounter + 1;
     const result = resolveSnakesTurn({
       players: snap.players,
@@ -482,6 +628,8 @@ export class SnakesRoomClient {
       dice,
       bonusRollUsed: snap.bonusRollUsed,
       rollId: nextRollId,
+      activeTurnBuff: activeBuff,
+      swappedBoardTurnsLeft: snap.swappedBoardTurnsLeft ?? 0,
     });
 
     const playersMap: Record<string, RawSnakesPlayer> = {};
@@ -496,6 +644,9 @@ export class SnakesRoomClient {
       endsAt: snap.endsAt ?? Date.now() + SNAKES_MATCH_DURATION_MS,
       turnIndex: result.nextTurnIndex,
       bonusRollUsed: result.nextBonusRollUsed,
+      activeTurnBuff: result.nextActiveTurnBuff,
+      cardUsedThisTurn: result.nextCardUsedThisTurn,
+      swappedBoardTurnsLeft: result.nextSwappedBoardTurnsLeft,
       rollCounter: nextRollId,
       winnerId: result.winnerId ?? '',
       lastEvent: result.event,

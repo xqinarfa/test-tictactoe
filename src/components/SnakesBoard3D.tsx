@@ -1,21 +1,35 @@
 import { useEffect, useMemo, useRef } from 'react';
 import gsap from 'gsap';
 import {
-  SNAKES_LADDERS,
-  SNAKES_SNAKES,
   getBoardSquaresTopToBottom,
+  getEffectiveBoardMaps,
   squareToGrid,
   squareToPercent,
 } from '../engine/snakesRules';
-import type { SnakesColorKey, SnakesPlayerState } from '../types/game';
-import { animDuration } from '../ui/fx';
+import type {
+  SnakesCardEvent,
+  SnakesColorKey,
+  SnakesPlayerState,
+} from '../types/game';
+import { animDuration, isReducedMotion } from '../ui/fx';
+
+export interface SnakesBoardCardFx {
+  event: SnakesCardEvent;
+  nonce: number;
+  actorPos: number;
+  targetPos: number | null;
+}
 
 interface SnakesBoard3DProps {
   players: SnakesPlayerState[];
   displayPositions: Record<string, number>;
   activePlayerId: string | null;
   kickedIds: string[];
+  jumpingIds?: string[];
   highlightedSquare: number | null;
+  isBoardSwapped?: boolean;
+  quakeNonce?: number;
+  activeCardFx?: SnakesBoardCardFx | null;
 }
 
 const COLOR_STYLES: Record<
@@ -245,26 +259,133 @@ export function SnakesBoard3D({
   displayPositions,
   activePlayerId,
   kickedIds,
+  jumpingIds = [],
   highlightedSquare,
+  isBoardSwapped = false,
+  quakeNonce = 0,
+  activeCardFx = null,
 }: SnakesBoard3DProps) {
   const squares = useMemo(() => getBoardSquaresTopToBottom(), []);
   const zigZagPath = useMemo(() => buildZigZagPath(), []);
+  const boardMaps = useMemo(
+    () => getEffectiveBoardMaps(isBoardSwapped),
+    [isBoardSwapped],
+  );
   const ladders = useMemo(
-    () => Object.entries(SNAKES_LADDERS).map(([f, t]) => [Number(f), t] as const),
-    [],
+    () => Object.entries(boardMaps.ladders).map(([f, t]) => [Number(f), t] as const),
+    [boardMaps],
   );
   const snakes = useMemo(
     () =>
-      Object.entries(SNAKES_SNAKES).map(([f, t], idx) => ({
+      Object.entries(boardMaps.snakes).map(([f, t], idx) => ({
         from: Number(f),
         to: t,
         theme: SNAKE_THEMES[idx % SNAKE_THEMES.length],
         ...buildSnakeGeometry(Number(f), t, idx),
       })),
-    [],
+    [boardMaps],
   );
 
+  const boardFrameRef = useRef<HTMLDivElement | null>(null);
+  const fxLayerRef = useRef<SVGGElement | null>(null);
   const pawnRefs = useRef<Record<string, SVGGElement | null>>({});
+
+  useEffect(() => {
+    const el = boardFrameRef.current;
+    if (!el || quakeNonce === 0 || isReducedMotion()) return;
+    gsap.killTweensOf(el);
+    gsap.fromTo(
+      el,
+      { x: 0, y: 0, rotation: 0 },
+      {
+        keyframes: [
+          { x: -9, y: 3, rotation: -0.95, duration: 0.06 },
+          { x: 9, y: -3, rotation: 0.95, duration: 0.06 },
+          { x: -7, y: -2, rotation: -0.65, duration: 0.065 },
+          { x: 7, y: 2, rotation: 0.65, duration: 0.065 },
+          { x: -4, y: 1, rotation: -0.35, duration: 0.065 },
+          { x: 0, y: 0, rotation: 0, duration: 0.085 },
+        ],
+        ease: 'power2.out',
+      },
+    );
+  }, [quakeNonce]);
+
+  useEffect(() => {
+    if (!activeCardFx) return;
+    const reduced = isReducedMotion();
+    const frameEl = boardFrameRef.current;
+    const fxEl = fxLayerRef.current;
+
+    if (
+      activeCardFx.event.cardId === 'swap_snakes_ladders' &&
+      frameEl &&
+      !reduced
+    ) {
+      gsap.killTweensOf(frameEl);
+      gsap.fromTo(
+        frameEl,
+        { scale: 0.968 },
+        { scale: 1, duration: 0.38, ease: 'power2.out', clearProps: 'transform' },
+      );
+    }
+
+    if (!fxEl) return;
+    const rings = fxEl.querySelectorAll('.fx-pulse-ring');
+    const windLines = fxEl.querySelectorAll('.fx-wind-streak');
+    const arc = fxEl.querySelector('.fx-swap-arc');
+
+    if (rings.length > 0) {
+      gsap.killTweensOf(rings);
+      gsap.fromTo(
+        rings,
+        { scale: 0.72, opacity: 0.88, transformOrigin: 'center center' },
+        {
+          scale: reduced ? 1 : 2.15,
+          opacity: 0,
+          duration: reduced ? 0.25 : 0.72,
+          stagger: 0.085,
+          ease: 'power2.out',
+        },
+      );
+    }
+
+    if (windLines.length > 0) {
+      gsap.killTweensOf(windLines);
+      gsap.fromTo(
+        windLines,
+        { x: reduced ? 0 : 280, opacity: 0 },
+        {
+          x: reduced ? 0 : -280,
+          opacity: 0.82,
+          duration: reduced ? 0.22 : 0.46,
+          stagger: 0.05,
+          ease: 'power2.out',
+          onComplete: () => {
+            gsap.to(windLines, { opacity: 0, duration: 0.24, ease: 'power2.out' });
+          },
+        },
+      );
+    }
+
+    if (arc instanceof SVGPathElement) {
+      const length = arc.getTotalLength ? arc.getTotalLength() : 600;
+      gsap.killTweensOf(arc);
+      gsap.fromTo(
+        arc,
+        { strokeDasharray: length, strokeDashoffset: reduced ? 0 : length, opacity: 0.95 },
+        {
+          strokeDashoffset: 0,
+          opacity: 0.95,
+          duration: reduced ? 0.16 : 0.5,
+          ease: 'power2.out',
+          onComplete: () => {
+            gsap.to(arc, { opacity: 0, duration: 0.3, delay: 0.36, ease: 'power2.out' });
+          },
+        },
+      );
+    }
+  }, [activeCardFx]);
 
   useEffect(() => {
     for (const id of kickedIds) {
@@ -292,10 +413,14 @@ export function SnakesBoard3D({
   return (
     <div className="w-full flex items-center justify-center">
       <div
+        ref={boardFrameRef}
         className="w-full rounded-[22px] p-2 sm:p-2.5"
         style={{
-          backgroundColor: 'var(--rail)',
-          boxShadow: 'inset 0 2px 4px rgba(255,255,255,0.22), inset 0 -3px 6px rgba(15,18,24,0.18)',
+          backgroundColor: isBoardSwapped ? 'var(--area)' : 'var(--rail)',
+          boxShadow: isBoardSwapped
+            ? '0 0 0 2px var(--area), inset 0 2px 4px rgba(255,255,255,0.22), inset 0 -3px 6px rgba(15,18,24,0.24)'
+            : 'inset 0 2px 4px rgba(255,255,255,0.22), inset 0 -3px 6px rgba(15,18,24,0.18)',
+          transition: 'background-color 260ms var(--ease-out), box-shadow 260ms var(--ease-out)',
         }}
       >
         <svg
@@ -316,8 +441,8 @@ export function SnakesBoard3D({
               const isStart = num === 1;
               const isFinish = num === 100;
               const isHighlight = highlightedSquare === num;
-              const isLadderStart = num in SNAKES_LADDERS;
-              const isSnakeHead = num in SNAKES_SNAKES;
+              const isLadderStart = num in boardMaps.ladders;
+              const isSnakeHead = num in boardMaps.snakes;
               const isRowEndRight = row % 2 === 0 && col === 9 && num < 100;
               const isRowEndLeft = row % 2 === 1 && col === 0 && num < 100;
 
@@ -528,7 +653,7 @@ export function SnakesBoard3D({
             ))}
           </g>
 
-          {/* Tactile Enamel Pawn Chips */}
+          {/* Tactile Enamel Pawn Chips + Status Auras */}
           <g pointerEvents="none">
             {players.map((p) => {
               const pos = displayPositions[p.id] ?? p.position;
@@ -541,12 +666,14 @@ export function SnakesBoard3D({
                   : { dx: 0, dy: 0 };
               const st = COLOR_STYLES[p.color];
               const isActive = activePlayerId === p.id;
+              const isFrozen = (p.frozenTurns ?? 0) > 0;
+              const isGliding = jumpingIds.includes(p.id) || kickedIds.includes(p.id);
               const initial = p.nickname.trim().slice(0, 1).toUpperCase() || 'P';
 
               return (
                 <g
                   key={p.id}
-                  className="iso-svg-pawn"
+                  className={isGliding ? 'iso-svg-pawn iso-svg-pawn-glide' : 'iso-svg-pawn'}
                   style={{
                     transform: `translate(${c.x + offset.dx}px, ${c.y + offset.dy}px)`,
                   }}
@@ -570,6 +697,29 @@ export function SnakesBoard3D({
                         fill="none"
                         stroke={st.ring}
                         strokeWidth="5"
+                      />
+                    )}
+                    {/* Perisai Ular aura */}
+                    {p.shielded && (
+                      <circle
+                        cx="0"
+                        cy="-1.5"
+                        r="34"
+                        fill="rgba(35, 85, 224, 0.14)"
+                        stroke="#2355e0"
+                        strokeWidth="3.5"
+                        strokeDasharray="10 6"
+                      />
+                    )}
+                    {/* Beku aura */}
+                    {isFrozen && (
+                      <circle
+                        cx="0"
+                        cy="-1.5"
+                        r="30"
+                        fill="rgba(125, 211, 252, 0.24)"
+                        stroke="#0ea5e9"
+                        strokeWidth="3.5"
                       />
                     )}
                     <circle cx="0" cy="0" r="24.5" fill={st.shade} />
@@ -599,11 +749,173 @@ export function SnakesBoard3D({
                     >
                       {initial}
                     </text>
+                    {/* Reverse-roll crimson chevron pip */}
+                    {p.reversedNextRoll && (
+                      <g transform="translate(19, -20)">
+                        <circle r="10.5" fill="#c83523" stroke="#ffffff" strokeWidth="2.2" />
+                        <path
+                          d="M 1 -4 L -3 0 L 1 4 M 5 -4 L 1 0 L 5 4"
+                          fill="none"
+                          stroke="#ffffff"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </g>
+                    )}
+                    {/* Shield mini crest pip */}
+                    {p.shielded && (
+                      <g transform="translate(-19, -20)">
+                        <circle r="10.5" fill="#2355e0" stroke="#ffffff" strokeWidth="2.2" />
+                        <path
+                          d="M 0 -5 L -4.5 -3 L -4.5 0.5 C -4.5 3.2 -2.4 5 0 6 C 2.4 5 4.5 3.2 4.5 0.5 L 4.5 -3 Z"
+                          fill="none"
+                          stroke="#ffffff"
+                          strokeWidth="1.9"
+                          strokeLinejoin="round"
+                        />
+                      </g>
+                    )}
                   </g>
                 </g>
               );
             })}
           </g>
+
+          {/* Signature Power-Up Card FX Layer */}
+          {activeCardFx && (
+            <g key={activeCardFx.nonce} ref={fxLayerRef} pointerEvents="none">
+              {activeCardFx.event.cardId === 'board_quake' && (
+                <>
+                  <circle
+                    className="fx-pulse-ring"
+                    cx="500"
+                    cy="500"
+                    r="210"
+                    fill="none"
+                    stroke="var(--area)"
+                    strokeWidth="12"
+                  />
+                  <circle
+                    className="fx-pulse-ring"
+                    cx="500"
+                    cy="500"
+                    r="130"
+                    fill="none"
+                    stroke="var(--amber)"
+                    strokeWidth="8"
+                  />
+                </>
+              )}
+
+              {activeCardFx.event.cardId === 'swap_snakes_ladders' && (
+                <circle
+                  className="fx-pulse-ring"
+                  cx="500"
+                  cy="500"
+                  r="240"
+                  fill="none"
+                  stroke="var(--area)"
+                  strokeWidth="16"
+                />
+              )}
+
+              {activeCardFx.event.cardId === 'wind_storm' && (
+                <g>
+                  {[160, 300, 440, 580, 720, 860].map((y, idx) => (
+                    <line
+                      key={y}
+                      className="fx-wind-streak"
+                      x1={idx % 2 === 0 ? 180 : 120}
+                      y1={y}
+                      x2={idx % 2 === 0 ? 860 : 780}
+                      y2={y}
+                      stroke="var(--area)"
+                      strokeWidth={idx % 2 === 0 ? 10 : 6}
+                      strokeLinecap="round"
+                      opacity="0"
+                    />
+                  ))}
+                </g>
+              )}
+
+              {activeCardFx.event.cardId === 'swap_position' &&
+                activeCardFx.targetPos !== null && (() => {
+                  const a = sqCenter(activeCardFx.actorPos);
+                  const b = sqCenter(activeCardFx.targetPos);
+                  const mx = (a.x + b.x) / 2;
+                  const my = (a.y + b.y) / 2 - 90;
+                  return (
+                    <>
+                      <path
+                        className="fx-swap-arc"
+                        d={`M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`}
+                        fill="none"
+                        stroke="var(--o)"
+                        strokeWidth="10"
+                        strokeLinecap="round"
+                      />
+                      <circle
+                        className="fx-pulse-ring"
+                        cx={a.x}
+                        cy={a.y}
+                        r="38"
+                        fill="none"
+                        stroke="var(--o)"
+                        strokeWidth="7"
+                      />
+                      <circle
+                        className="fx-pulse-ring"
+                        cx={b.x}
+                        cy={b.y}
+                        r="38"
+                        fill="none"
+                        stroke="var(--o)"
+                        strokeWidth="7"
+                      />
+                    </>
+                  );
+                })()}
+
+              {(activeCardFx.event.cardId === 'freeze_turn' ||
+                activeCardFx.event.cardId === 'reverse_roll') &&
+                activeCardFx.targetPos !== null && (() => {
+                  const t = sqCenter(activeCardFx.targetPos);
+                  const stroke =
+                    activeCardFx.event.cardId === 'freeze_turn'
+                      ? '#0ea5e9'
+                      : 'var(--o)';
+                  return (
+                    <circle
+                      className="fx-pulse-ring"
+                      cx={t.x}
+                      cy={t.y}
+                      r="42"
+                      fill="none"
+                      stroke={stroke}
+                      strokeWidth="9"
+                    />
+                  );
+                })()}
+
+              {(activeCardFx.event.cardId === 'double_dice' ||
+                activeCardFx.event.cardId === 'high_roll' ||
+                activeCardFx.event.cardId === 'snake_shield') && (() => {
+                  const a = sqCenter(activeCardFx.actorPos);
+                  return (
+                    <circle
+                      className="fx-pulse-ring"
+                      cx={a.x}
+                      cy={a.y}
+                      r="42"
+                      fill="none"
+                      stroke="var(--x)"
+                      strokeWidth="9"
+                    />
+                  );
+                })()}
+            </g>
+          )}
         </svg>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import type {
+  SnakesActiveTurnBuff,
   SnakesBadge,
   SnakesColorKey,
   SnakesEndReason,
@@ -47,6 +48,38 @@ export const SNAKES_SNAKES: Readonly<Record<number, number>> = {
   32: 10,
 };
 
+function invertMap(
+  source: Readonly<Record<number, number>>,
+): Readonly<Record<number, number>> {
+  const out: Record<number, number> = {};
+  for (const [from, to] of Object.entries(source)) {
+    out[to] = Number(from);
+  }
+  return out;
+}
+
+/** Inverted maps used during "Dunia Terbalik" (ladders become snakes, snakes become ladders). */
+export const SWAPPED_SNAKES_FROM_LADDERS: Readonly<Record<number, number>> =
+  invertMap(SNAKES_LADDERS);
+export const SWAPPED_LADDERS_FROM_SNAKES: Readonly<Record<number, number>> =
+  invertMap(SNAKES_SNAKES);
+
+export function getEffectiveBoardMaps(isSwapped: boolean): {
+  ladders: Readonly<Record<number, number>>;
+  snakes: Readonly<Record<number, number>>;
+} {
+  if (isSwapped) {
+    return {
+      ladders: SWAPPED_LADDERS_FROM_SNAKES,
+      snakes: SWAPPED_SNAKES_FROM_LADDERS,
+    };
+  }
+  return {
+    ladders: SNAKES_LADDERS,
+    snakes: SNAKES_SNAKES,
+  };
+}
+
 export interface GridCoord {
   /** 0 = bottom row (1..10), 9 = top row (91..100) */
   row: number;
@@ -89,34 +122,48 @@ export function rollFairDice(rng: () => number = Math.random): number {
   return Math.floor(rng() * 6) + 1;
 }
 
-/** Computes step-by-step path with exact-100 bounce-back rule. */
+/** Computes step-by-step path with exact-100 bounce-back rule and optional backward direction (clamped at 1). */
 export function computeStepPath(
   fromPos: number,
-  dice: number,
+  steps: number,
+  direction: 1 | -1 = 1,
 ): { path: number[]; afterStepsPos: number; bounced: boolean } {
   const path: number[] = [];
   let pos = fromPos;
-  let dir = 1;
+  let dir: 1 | -1 = direction;
   let bounced = false;
 
-  for (let step = 0; step < dice; step++) {
-    if (pos + dir > SNAKES_BOARD_SIZE) {
-      dir = -1;
-      bounced = true;
+  for (let step = 0; step < steps; step++) {
+    if (dir === 1) {
+      if (pos + 1 > SNAKES_BOARD_SIZE) {
+        dir = -1;
+        bounced = true;
+      }
+      pos += dir;
+      path.push(pos);
+    } else {
+      if (pos - 1 < SNAKES_SAFE_SQUARE) {
+        pos = SNAKES_SAFE_SQUARE;
+        break;
+      }
+      pos -= 1;
+      path.push(pos);
     }
-    pos += dir;
-    path.push(pos);
   }
 
   return { path, afterStepsPos: pos, bounced };
 }
 
-export function findJump(square: number): SnakesJumpInfo | null {
-  if (Object.prototype.hasOwnProperty.call(SNAKES_LADDERS, square)) {
-    return { kind: 'ladder', from: square, to: SNAKES_LADDERS[square] };
+export function findJump(
+  square: number,
+  isSwapped = false,
+): SnakesJumpInfo | null {
+  const { ladders, snakes } = getEffectiveBoardMaps(isSwapped);
+  if (Object.prototype.hasOwnProperty.call(ladders, square)) {
+    return { kind: 'ladder', from: square, to: ladders[square] };
   }
-  if (Object.prototype.hasOwnProperty.call(SNAKES_SNAKES, square)) {
-    return { kind: 'snake', from: square, to: SNAKES_SNAKES[square] };
+  if (Object.prototype.hasOwnProperty.call(snakes, square)) {
+    return { kind: 'snake', from: square, to: snakes[square] };
   }
   return null;
 }
@@ -233,6 +280,9 @@ export interface ResolveTurnResult {
   winnerId: string | null;
   nextTurnIndex: number;
   nextBonusRollUsed: boolean;
+  nextActiveTurnBuff: SnakesActiveTurnBuff;
+  nextCardUsedThisTurn: boolean;
+  nextSwappedBoardTurnsLeft: number;
   rankings: SnakesRankingEntry[];
 }
 
@@ -242,29 +292,71 @@ export function resolveSnakesTurn(params: {
   dice: number;
   bonusRollUsed: boolean;
   rollId: number;
+  activeTurnBuff?: SnakesActiveTurnBuff;
+  swappedBoardTurnsLeft?: number;
 }): ResolveTurnResult {
-  const { players, turnIndex, dice, bonusRollUsed, rollId } = params;
+  const {
+    players,
+    turnIndex,
+    dice,
+    bonusRollUsed,
+    rollId,
+    activeTurnBuff = null,
+    swappedBoardTurnsLeft = 0,
+  } = params;
+
   const safeIndex = Math.max(0, Math.min(players.length - 1, turnIndex));
   const actor = players[safeIndex];
   const fromPos = actor.position;
+  const isBoardSwapped = swappedBoardTurnsLeft > 0;
 
-  const { path, afterStepsPos, bounced } = computeStepPath(fromPos, dice);
-  const jump = findJump(afterStepsPos);
+  const effectiveSteps = activeTurnBuff === 'double_dice' ? dice * 2 : dice;
+  const movedBackward = Boolean(actor.reversedNextRoll);
+  const direction: 1 | -1 = movedBackward ? -1 : 1;
+
+  const { path, afterStepsPos, bounced } = computeStepPath(
+    fromPos,
+    effectiveSteps,
+    direction,
+  );
+  const rawJump = findJump(afterStepsPos, isBoardSwapped);
+
+  let actorShielded = Boolean(actor.shielded);
+  let shieldBlockedSnake = false;
+  let jump: SnakesJumpInfo | null = rawJump;
+
+  if (rawJump?.kind === 'snake' && actorShielded) {
+    shieldBlockedSnake = true;
+    actorShielded = false;
+    jump = null;
+  }
+
   const finalPos = jump ? jump.to : afterStepsPos;
 
   const kicked: SnakesKickedInfo[] = [];
+  const shieldBlockedKicks: string[] = [];
+
   const tempPlayers = players.map((p) => {
     if (p.id === actor.id) {
-      return { ...p, position: finalPos };
+      return {
+        ...p,
+        position: finalPos,
+        shielded: actorShielded,
+        reversedNextRoll: false,
+      };
     }
     if (finalPos > SNAKES_SAFE_SQUARE && p.position === finalPos) {
+      if (p.shielded) {
+        shieldBlockedKicks.push(p.nickname);
+        return { ...p, shielded: false };
+      }
       kicked.push({ id: p.id, nickname: p.nickname, fromPos: p.position });
       return { ...p, position: SNAKES_SAFE_SQUARE };
     }
     return { ...p };
   });
 
-  const nextPlayers = tempPlayers.map((p) =>
+  let nextPlayers = tempPlayers.map((p) =>
     p.id === actor.id
       ? {
           ...p,
@@ -277,12 +369,56 @@ export function resolveSnakesTurn(params: {
 
   const won = finalPos === SNAKES_BOARD_SIZE;
   const extraTurn = dice === 6 && !bonusRollUsed && !won;
-  const nextTurnIndex = won
-    ? safeIndex
-    : extraTurn
-      ? safeIndex
-      : findNextTurnIndex(nextPlayers, safeIndex);
+
+  const skippedPlayers: string[] = [];
+  let nextTurnIndex = safeIndex;
+  let nextSwappedBoardTurnsLeft = swappedBoardTurnsLeft;
+
+  if (!won && !extraTurn) {
+    const len = nextPlayers.length;
+    let cursor = safeIndex;
+    let found = false;
+
+    for (let step = 0; step < len; step++) {
+      const candidate = findNextTurnIndex(nextPlayers, cursor);
+      const candidatePlayer = nextPlayers[candidate];
+      if (!candidatePlayer) break;
+
+      if (candidatePlayer.id !== actor.id && (candidatePlayer.frozenTurns ?? 0) > 0) {
+        skippedPlayers.push(candidatePlayer.nickname);
+        nextPlayers = nextPlayers.map((p, idx) =>
+          idx === candidate
+            ? { ...p, frozenTurns: Math.max(0, (p.frozenTurns ?? 0) - 1) }
+            : p,
+        );
+        cursor = candidate;
+        continue;
+      }
+
+      nextTurnIndex = candidate;
+      found = true;
+      break;
+    }
+
+    if (!found) {
+      nextTurnIndex = findNextTurnIndex(nextPlayers, safeIndex);
+    }
+
+    // Expire previous unused shield when the protected player's next turn starts
+    if (nextTurnIndex !== safeIndex && nextPlayers[nextTurnIndex]?.shielded) {
+      nextPlayers = nextPlayers.map((p, idx) =>
+        idx === nextTurnIndex ? { ...p, shielded: false } : p,
+      );
+    }
+
+    if (swappedBoardTurnsLeft > 0) {
+      nextSwappedBoardTurnsLeft = Math.max(0, swappedBoardTurnsLeft - 1);
+    }
+  }
+
   const nextBonusRollUsed = won ? false : extraTurn;
+  const nextActiveTurnBuff: SnakesActiveTurnBuff = null;
+  const nextCardUsedThisTurn = won ? false : extraTurn;
   const winnerId = won ? actor.id : null;
 
   const event: SnakesMoveEvent = {
@@ -290,6 +426,12 @@ export function resolveSnakesTurn(params: {
     actorId: actor.id,
     actorName: actor.nickname,
     dice,
+    effectiveSteps,
+    movedBackward,
+    buffApplied: activeTurnBuff,
+    shieldBlockedSnake,
+    shieldBlockedKicks,
+    skippedPlayers,
     fromPos,
     path,
     afterStepsPos,
@@ -308,6 +450,9 @@ export function resolveSnakesTurn(params: {
     winnerId,
     nextTurnIndex,
     nextBonusRollUsed,
+    nextActiveTurnBuff,
+    nextCardUsedThisTurn,
+    nextSwappedBoardTurnsLeft,
     rankings: computeRankings(nextPlayers, winnerId),
   };
 }

@@ -82,8 +82,8 @@ export function SnakesDice3D({
     gsap.to(el, {
       rotationX: target.x + extraX - 14,
       rotationY: target.y + extraY + 18,
-      duration: animDuration(0.52),
-      ease: 'power3.out',
+      duration: animDuration(0.6),
+      ease: 'power2.out',
     });
   }, [value, rollNonce]);
 

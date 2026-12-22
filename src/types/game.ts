@@ -5,6 +5,47 @@ export type SnakesPhase = 'lobby' | 'playing' | 'gameover';
 export type SnakesColorKey = 'blue' | 'red' | 'emerald' | 'amber';
 export type SnakesEndReason = 'finish' | 'timeout';
 
+export type SnakesCardCategory = 'buff' | 'attack' | 'area';
+export type SnakesCardId =
+  | 'double_dice'
+  | 'snake_shield'
+  | 'high_roll'
+  | 'reverse_roll'
+  | 'swap_position'
+  | 'freeze_turn'
+  | 'board_quake'
+  | 'swap_snakes_ladders'
+  | 'wind_storm';
+
+export type SnakesActiveTurnBuff = 'double_dice' | 'high_roll' | null;
+
+export interface SnakesCardDef {
+  id: SnakesCardId;
+  name: string;
+  shortDesc: string;
+  category: SnakesCardCategory;
+  needsTarget: boolean;
+}
+
+export interface SnakesPlayerCard {
+  id: SnakesCardId;
+  used: boolean;
+}
+
+export interface SnakesCardEvent {
+  eventId: number;
+  actorId: string;
+  actorName: string;
+  cardId: SnakesCardId;
+  cardName: string;
+  category: SnakesCardCategory;
+  targetId: string | null;
+  targetName: string | null;
+  newPositions: Record<string, number> | null;
+  swappedTurnsLeft: number | null;
+  summary: string;
+}
+
 export interface SnakesBadge {
   id: 'champion' | 'kicker' | 'climber' | 'snakebite';
   label: string;
@@ -24,6 +65,10 @@ export interface SnakesPlayerState {
   kicksCount?: number;
   laddersCount?: number;
   snakesCount?: number;
+  cards?: SnakesPlayerCard[];
+  shielded?: boolean;
+  reversedNextRoll?: boolean;
+  frozenTurns?: number;
 }
 
 export interface SnakesJumpInfo {
@@ -43,6 +88,12 @@ export interface SnakesMoveEvent {
   actorId: string;
   actorName: string;
   dice: number;
+  effectiveSteps?: number;
+  movedBackward?: boolean;
+  buffApplied?: SnakesActiveTurnBuff;
+  shieldBlockedSnake?: boolean;
+  shieldBlockedKicks?: string[];
+  skippedPlayers?: string[];
   fromPos: number;
   path: number[];
   afterStepsPos: number;
@@ -71,6 +122,10 @@ export interface SnakesRoomSnapshot {
   players: SnakesPlayerState[];
   turnIndex: number;
   bonusRollUsed: boolean;
+  activeTurnBuff?: SnakesActiveTurnBuff;
+  cardUsedThisTurn?: boolean;
+  swappedBoardTurnsLeft?: number;
+  lastCardEvent?: SnakesCardEvent | null;
   endsAt: number | null;
   endReason: SnakesEndReason | null;
   lastEvent: SnakesMoveEvent | null;

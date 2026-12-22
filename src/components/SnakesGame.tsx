@@ -1,8 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { SNAKES_CARDS, getValidCardTargets } from '../engine/snakesCards';
 import { SNAKES_MIN_PLAYERS, formatCountdown } from '../engine/snakesRules';
 import type { useSnakesGame } from '../hooks/useSnakesGame';
-import type { SnakesColorKey, SnakesMode } from '../types/game';
+import type {
+  SnakesCardCategory,
+  SnakesCardId,
+  SnakesColorKey,
+  SnakesMode,
+} from '../types/game';
 import { SnakesBoard3D } from './SnakesBoard3D';
+import { SnakesCardIcon, StatusMiniIcon } from './SnakesCardIcon';
 import { SnakesDice3D } from './SnakesDice3D';
 
 interface SnakesGameProps {
@@ -31,6 +38,45 @@ const TONE_STYLES = {
   rose: { bg: 'var(--o-soft)', color: 'var(--o)' },
 } as const;
 
+const CARD_CATEGORY_STYLES: Record<
+  SnakesCardCategory,
+  { label: string; bg: string; color: string; border: string; rule: string }
+> = {
+  buff: {
+    label: 'BUFF',
+    bg: 'var(--x-soft)',
+    color: 'var(--x)',
+    border: 'var(--x)',
+    rule: 'rgba(35, 85, 224, 0.24)',
+  },
+  attack: {
+    label: 'ATK',
+    bg: 'var(--o-soft)',
+    color: 'var(--o)',
+    border: 'var(--o)',
+    rule: 'rgba(200, 53, 35, 0.24)',
+  },
+  area: {
+    label: 'AREA',
+    bg: 'var(--area-soft)',
+    color: 'var(--area-ink)',
+    border: 'var(--area)',
+    rule: 'rgba(168, 107, 4, 0.28)',
+  },
+};
+
+const CARD_CORNER_TAG: Record<SnakesCardId, string> = {
+  double_dice: '2×',
+  snake_shield: '1×',
+  high_roll: '4–6',
+  reverse_roll: 'REV',
+  swap_position: 'SWAP',
+  freeze_turn: 'SKIP',
+  board_quake: 'ACAK',
+  swap_snakes_ladders: 'FLIP',
+  wind_storm: '−4',
+};
+
 export function SnakesGame({
   snakes,
   playerId,
@@ -39,6 +85,12 @@ export function SnakesGame({
   const [nickInput, setNickInput] = useState(initialNickname);
   const [roomInput, setRoomInput] = useState('');
   const [copied, setCopied] = useState(false);
+  const [pendingAttackCard, setPendingAttackCard] =
+    useState<SnakesCardId | null>(null);
+
+  useEffect(() => {
+    setPendingAttackCard(null);
+  }, [snakes.turnIndex, snakes.phase, snakes.cardUsedThisTurn, snakes.mode]);
 
   const activeModeIndex = MODES.findIndex((m) => m.id === snakes.mode);
   const tone = TONE_STYLES[snakes.onlineStatusTone];
@@ -48,6 +100,34 @@ export function SnakesGame({
     (snakes.mode === 'local' ||
       (snakes.mode === 'bot' && !snakes.currentTurnPlayer.isBot) ||
       (snakes.mode === 'online' && snakes.currentTurnPlayer.id === playerId));
+
+  const cardOwnerId =
+    snakes.mode === 'local' ? (snakes.currentTurnPlayer?.id ?? '') : playerId;
+  const attackTargets =
+    cardOwnerId ? getValidCardTargets(snakes.players, cardOwnerId) : [];
+
+  const handleCardClick = (cardId: SnakesCardId) => {
+    if (!snakes.canUseCard) return;
+    const def = SNAKES_CARDS[cardId];
+    if (!def.needsTarget) {
+      setPendingAttackCard(null);
+      snakes.playCard(cardId);
+      return;
+    }
+    if (attackTargets.length <= 1) {
+      setPendingAttackCard(null);
+      snakes.playCard(cardId, attackTargets[0]?.id ?? null);
+      return;
+    }
+    setPendingAttackCard((prev) => (prev === cardId ? null : cardId));
+  };
+
+  const handleSelectTarget = (targetId: string) => {
+    if (!pendingAttackCard || !snakes.canUseCard) return;
+    const cardId = pendingAttackCard;
+    setPendingAttackCard(null);
+    snakes.playCard(cardId, targetId);
+  };
 
   let statusHeadline = 'Siap bermain Ular Tangga 3D';
   if (snakes.mode === 'online' && !snakes.onlineRoom) {
@@ -94,7 +174,104 @@ export function SnakesGame({
     <main className="snakes-layout">
       {/* Papan Top-Down 10x10 */}
       <section className="snakes-board-col flex flex-col gap-3">
-        <div className="snakes-board-stage board-stage rounded-3xl p-2.5 sm:p-3.5">
+        {snakes.phase === 'playing' && snakes.isBoardSwapped && (
+          <div
+            className="w-full max-w-[min(100%,calc(100dvh-150px))] rounded-2xl px-4 py-2.5 flex flex-col gap-1.5 panel-enter"
+            style={{
+              backgroundColor: 'var(--area-soft)',
+              color: 'var(--area-ink)',
+            }}
+            role="status"
+            aria-live="polite"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+              <span className="inline-flex items-center gap-1.5">
+                <StatusMiniIcon kind="swap" size={14} />
+                Dunia Terbalik aktif — Tangga dan Ular ditukar
+              </span>
+              <span
+                className="font-mono-data shrink-0 px-2 py-0.5 rounded-lg text-[11px]"
+                style={{ backgroundColor: 'var(--surface)', color: 'var(--area-ink)' }}
+              >
+                {snakes.swappedBoardTurnsLeft}/{snakes.swappedBoardMaxTurns}
+              </span>
+            </div>
+            <div
+              className="w-full h-1 rounded-full overflow-hidden"
+              style={{ backgroundColor: 'rgba(168, 107, 4, 0.18)' }}
+              aria-hidden="true"
+            >
+              <div
+                className="swap-progress-fill h-full w-full rounded-full"
+                style={{
+                  backgroundColor: 'var(--area)',
+                  transform: `scaleX(${Math.max(
+                    0.06,
+                    snakes.swappedBoardTurnsLeft / Math.max(1, snakes.swappedBoardMaxTurns),
+                  )})`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="relative snakes-board-stage board-stage rounded-3xl p-2.5 sm:p-3.5">
+          {snakes.activeCardFx && (() => {
+            const fxEv = snakes.activeCardFx.event;
+            const fxCat = CARD_CATEGORY_STYLES[fxEv.category];
+            return (
+              <div
+                key={snakes.activeCardFx.nonce}
+                className={
+                  snakes.activeCardFx.exiting
+                    ? 'card-spotlight card-spotlight-exiting pointer-events-none absolute top-5 left-1/2 z-20 flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl max-w-[90%]'
+                    : 'card-spotlight pointer-events-none absolute top-5 left-1/2 z-20 flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl max-w-[90%]'
+                }
+                style={{
+                  backgroundColor: 'var(--surface)',
+                  boxShadow:
+                    '0 18px 36px -14px rgba(23, 26, 32, 0.34), 0 4px 10px -2px rgba(23, 26, 32, 0.12)',
+                }}
+                aria-hidden="true"
+              >
+                <span
+                  className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: fxCat.bg,
+                    color: fxCat.color,
+                    border: '1px solid color-mix(in srgb, currentColor 22%, transparent)',
+                  }}
+                >
+                  <SnakesCardIcon id={fxEv.cardId} size={20} />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <p
+                      className="text-xs font-extrabold leading-tight truncate"
+                      style={{ color: 'var(--ink)' }}
+                    >
+                      {fxEv.cardName}
+                    </p>
+                    <span
+                      className="font-mono-data text-[9px] font-extrabold px-1.5 py-0.5 rounded-md leading-none shrink-0"
+                      style={{ backgroundColor: fxCat.bg, color: fxCat.color }}
+                    >
+                      {CARD_CORNER_TAG[fxEv.cardId]}
+                    </span>
+                  </div>
+                  <p
+                    className="text-[10.5px] font-semibold truncate mt-0.5"
+                    style={{ color: 'var(--ink-muted)' }}
+                  >
+                    {fxEv.targetName
+                      ? `${fxEv.actorName} → ${fxEv.targetName}`
+                      : fxEv.actorName}
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
+
           {snakes.players.length > 0 ? (
             <SnakesBoard3D
               players={snakes.players}
@@ -105,7 +282,11 @@ export function SnakesGame({
                   : null
               }
               kickedIds={snakes.kickedIds}
+              jumpingIds={snakes.jumpingIds}
               highlightedSquare={snakes.highlightedSquare}
+              isBoardSwapped={snakes.isBoardSwapped}
+              quakeNonce={snakes.boardQuakeNonce}
+              activeCardFx={snakes.activeCardFx}
             />
           ) : (
             <div className="aspect-square flex flex-col items-center justify-center text-center px-6 gap-2">
@@ -418,6 +599,7 @@ export function SnakesGame({
                 snakes.currentTurnPlayer?.id === p.id;
               const displayPos = snakes.displayPositions[p.id] ?? p.position;
               const swatch = SWATCH_COLORS[p.color];
+              const cardsLeft = (p.cards ?? []).filter((c) => !c.used).length;
               return (
                 <div
                   key={p.id}
@@ -430,7 +612,7 @@ export function SnakesGame({
                     opacity: snakes.phase === 'playing' && !isActive ? 0.72 : 1,
                     transform: isActive ? 'translateY(-1px)' : 'translateY(0)',
                     transition:
-                      'opacity 180ms var(--ease-out), border-color 180ms var(--ease-out), transform 180ms var(--ease-out)',
+                      'opacity 280ms var(--ease-out), border-color 280ms var(--ease-out), transform 280ms var(--ease-out)',
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -458,6 +640,13 @@ export function SnakesGame({
                             : p.connected
                               ? 'Siap'
                               : 'Terputus'}
+                        {snakes.phase === 'playing' && (
+                          <span className="font-mono-data inline-flex items-center gap-0.5 align-middle">
+                            {' · '}
+                            <StatusMiniIcon kind="card" size={10} />
+                            {cardsLeft}
+                          </span>
+                        )}
                       </p>
                     </div>
                     <span
@@ -467,6 +656,46 @@ export function SnakesGame({
                       {displayPos}
                     </span>
                   </div>
+                  {(p.shielded || p.reversedNextRoll || (p.frozenTurns ?? 0) > 0) && (
+                    <div className="flex flex-wrap gap-1">
+                      {p.shielded && (
+                        <span
+                          className="inline-flex items-center gap-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded-md"
+                          style={{
+                            backgroundColor: 'var(--x-soft)',
+                            color: 'var(--x)',
+                          }}
+                        >
+                          <StatusMiniIcon kind="shield" size={10} />
+                          Kebal
+                        </span>
+                      )}
+                      {p.reversedNextRoll && (
+                        <span
+                          className="inline-flex items-center gap-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded-md"
+                          style={{
+                            backgroundColor: 'var(--o-soft)',
+                            color: 'var(--o)',
+                          }}
+                        >
+                          <StatusMiniIcon kind="reverse" size={10} />
+                          Mundur
+                        </span>
+                      )}
+                      {(p.frozenTurns ?? 0) > 0 && (
+                        <span
+                          className="inline-flex items-center gap-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded-md"
+                          style={{
+                            backgroundColor: 'var(--surface-sunk)',
+                            color: 'var(--ink-muted)',
+                          }}
+                        >
+                          <StatusMiniIcon kind="freeze" size={10} />
+                          Beku
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div
                     className="w-full h-1.5 rounded-full overflow-hidden"
                     style={{ backgroundColor: 'var(--surface-sunk)' }}
@@ -477,7 +706,7 @@ export function SnakesGame({
                       style={{
                         transformOrigin: 'left center',
                         transform: `scaleX(${Math.max(0.04, displayPos / 100)})`,
-                        transition: 'transform 220ms var(--ease-out)',
+                        transition: 'transform 300ms var(--ease-out)',
                         backgroundColor: swatch,
                         willChange: 'transform',
                       }}
@@ -636,10 +865,273 @@ export function SnakesGame({
             )}
           </section>
         )}
+        {/* Power-Up Cards (Koleksi 2 kartu meja) */}
+        {snakes.players.length > 0 &&
+          snakes.phase === 'playing' &&
+          snakes.myCards.length > 0 && (
+            <section className="space-y-2 panel-enter" aria-label="Power-Up Cards">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <p
+                  className="text-[11px] font-extrabold tracking-[0.04em] uppercase"
+                  style={{ color: 'var(--ink-muted)' }}
+                >
+                  {snakes.mode === 'local' && snakes.currentTurnPlayer
+                    ? `Kartu ${snakes.currentTurnPlayer.nickname}`
+                    : 'Kartu Power-Up'}
+                </p>
+                <span
+                  className="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full"
+                  style={{
+                    backgroundColor: snakes.canUseCard
+                      ? 'var(--valid-soft)'
+                      : 'var(--surface-sunk)',
+                    color: snakes.canUseCard
+                      ? 'var(--valid)'
+                      : 'var(--ink-faint)',
+                  }}
+                >
+                  {snakes.bonusRollUsed
+                    ? 'Bonus Dadu 6'
+                    : snakes.cardUsedThisTurn
+                      ? 'Sudah dipakai'
+                      : snakes.canUseCard
+                        ? 'Pakai sebelum dadu'
+                        : 'Tunggu giliran'}
+                </span>
+              </div>
+
+              <div className="power-hand-tray rounded-2xl p-2.5 space-y-2.5">
+                <div key={cardOwnerId} className="grid grid-cols-2 gap-2.5">
+                  {snakes.myCards.map((slot, idx) => {
+                    const def = SNAKES_CARDS[slot.id];
+                    const cat = CARD_CATEGORY_STYLES[def.category];
+                    const isSelected = pendingAttackCard === slot.id;
+                    const isDimmed =
+                      pendingAttackCard !== null && !isSelected && !slot.used;
+                    const disabled = slot.used || !snakes.canUseCard;
+
+                    return (
+                      <button
+                        key={`${slot.id}-${idx}`}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => handleCardClick(slot.id)}
+                        className={[
+                          'power-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]',
+                          isDimmed ? 'power-card-dimmed' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        style={
+                          {
+                            '--card-accent': cat.border,
+                            '--card-rule': cat.rule,
+                            '--card-tint': cat.bg,
+                            '--card-ink': cat.color,
+                          } as React.CSSProperties
+                        }
+                      >
+                        <span
+                          className={[
+                            'power-card-face',
+                            isSelected ? 'power-card-face-selected' : '',
+                            slot.used ? 'power-card-face-used' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                        >
+                          {!disabled && (
+                            <span className="power-card-sheen" aria-hidden="true" />
+                          )}
+                          <span className="power-card-inner">
+                            {/* Corner index row (playing-card language) */}
+                            <span className="flex items-center justify-between gap-1">
+                              <span
+                                className="text-[9.5px] font-extrabold tracking-[0.07em]"
+                                style={{ color: slot.used ? 'var(--ink-faint)' : cat.color }}
+                              >
+                                {cat.label}
+                              </span>
+                              <span
+                                className="font-mono-data text-[10px] font-extrabold px-1.5 py-0.5 rounded-md leading-none"
+                                style={{
+                                  backgroundColor: slot.used
+                                    ? 'var(--surface-sunk)'
+                                    : cat.bg,
+                                  color: slot.used ? 'var(--ink-faint)' : cat.color,
+                                }}
+                              >
+                                {slot.used ? 'HABIS' : CARD_CORNER_TAG[slot.id]}
+                              </span>
+                            </span>
+
+                            {/* Center emblem well with crisp geometric crest lines */}
+                            <span className="power-card-well" aria-hidden="true">
+                              <svg
+                                viewBox="0 0 120 60"
+                                className="absolute inset-0 w-full h-full pointer-events-none"
+                                preserveAspectRatio="xMidYMid slice"
+                              >
+                                <circle
+                                  cx="60"
+                                  cy="30"
+                                  r="29"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1"
+                                  opacity="0.12"
+                                  style={{ color: cat.color }}
+                                />
+                                <circle
+                                  cx="60"
+                                  cy="30"
+                                  r="42"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1"
+                                  strokeDasharray="3 5"
+                                  opacity="0.14"
+                                  style={{ color: cat.color }}
+                                />
+                                <line
+                                  x1="0"
+                                  y1="30"
+                                  x2="120"
+                                  y2="30"
+                                  stroke="currentColor"
+                                  strokeWidth="0.9"
+                                  opacity="0.1"
+                                  style={{ color: cat.color }}
+                                />
+                              </svg>
+                              <span className="power-card-medallion">
+                                <SnakesCardIcon id={slot.id} size={22} />
+                              </span>
+                            </span>
+
+                            {/* Title & crisp rule line */}
+                            <span className="flex flex-col gap-1 text-center mt-auto">
+                              <span
+                                className="text-[12.5px] font-extrabold leading-tight tracking-[-0.015em]"
+                                style={{ color: 'var(--ink)' }}
+                              >
+                                {def.name}
+                              </span>
+                              <span
+                                className="text-[10.5px] leading-snug"
+                                style={{ color: 'var(--ink-muted)' }}
+                              >
+                                {def.shortDesc}
+                              </span>
+                            </span>
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {pendingAttackCard && attackTargets.length > 0 && (
+                  <div
+                    className="target-drawer rounded-xl p-2.5 space-y-2"
+                    style={{
+                      backgroundColor: 'var(--o-soft)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p
+                        className="text-[11px] font-extrabold"
+                        style={{ color: 'var(--o)' }}
+                      >
+                        Target {SNAKES_CARDS[pendingAttackCard].name}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setPendingAttackCard(null)}
+                        className="text-[10.5px] font-bold underline underline-offset-2"
+                        style={{ color: 'var(--o)' }}
+                      >
+                        Batal
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {attackTargets.map((target) => (
+                        <button
+                          key={target.id}
+                          type="button"
+                          onClick={() => handleSelectTarget(target.id)}
+                          className="btn-ghost-hover inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--o)]"
+                          style={{
+                            backgroundColor: 'var(--surface)',
+                            color: 'var(--ink)',
+                            boxShadow: '0 2px 6px -2px rgba(23,26,32,0.16)',
+                          }}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: SWATCH_COLORS[target.color] }}
+                          />
+                          <span>{target.nickname}</span>
+                          <span
+                            className="font-mono-data text-[10px]"
+                            style={{ color: 'var(--ink-faint)' }}
+                          >
+                            {snakes.displayPositions[target.id] ?? target.position}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
         {/* Kontrol Dadu 3D & Rematch */}
         <div className="flex flex-col gap-2.5">
           {snakes.players.length > 0 && snakes.phase === 'playing' && (
-            <div className="desk-card rounded-2xl p-3.5">
+            <div className="desk-card rounded-2xl p-3.5 space-y-2.5">
+              {(snakes.activeTurnBuff ||
+                (isMyTurn && snakes.currentTurnPlayer?.reversedNextRoll)) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {snakes.activeTurnBuff === 'double_dice' && (
+                    <span
+                      className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-md"
+                      style={{
+                        backgroundColor: 'var(--x-soft)',
+                        color: 'var(--x)',
+                      }}
+                    >
+                      <StatusMiniIcon kind="double" size={11} />
+                      Dadu 2× aktif di lemparan ini
+                    </span>
+                  )}
+                  {snakes.activeTurnBuff === 'high_roll' && (
+                    <span
+                      className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-md"
+                      style={{
+                        backgroundColor: 'var(--x-soft)',
+                        color: 'var(--x)',
+                      }}
+                    >
+                      <StatusMiniIcon kind="high" size={11} />
+                      Dadu Gacor (4–6) aktif
+                    </span>
+                  )}
+                  {isMyTurn && snakes.currentTurnPlayer?.reversedNextRoll && (
+                    <span
+                      className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-md"
+                      style={{
+                        backgroundColor: 'var(--o-soft)',
+                        color: 'var(--o)',
+                      }}
+                    >
+                      <StatusMiniIcon kind="reverse" size={11} />
+                      Lemparan ini berjalan mundur
+                    </span>
+                  )}
+                </div>
+              )}
               <SnakesDice3D
                 value={snakes.diceValue}
                 rollNonce={snakes.rollNonce}

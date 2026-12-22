@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  applyPowerCard,
+  attachDealtCards,
+  chooseBotCardAction,
+  rollDiceWithBuff,
+} from '../engine/snakesCards';
+import {
   SNAKES_BOT_NAMES,
   SNAKES_MATCH_DURATION_MS,
   SNAKES_PLAYER_COLORS,
@@ -8,7 +14,6 @@ import {
   computeRoundBadges,
   resolveSnakesTurn,
   resolveTimeoutWinner,
-  rollFairDice,
 } from '../engine/snakesRules';
 import { isFirebaseConfigured } from '../network/firebaseClient';
 import {
@@ -17,6 +22,9 @@ import {
 } from '../network/snakesClient';
 import type {
   OnlineStatusTone,
+  SnakesActiveTurnBuff,
+  SnakesCardEvent,
+  SnakesCardId,
   SnakesEndReason,
   SnakesMode,
   SnakesMoveEvent,
@@ -75,7 +83,7 @@ function buildLocalPlayers(
       });
     }
   }
-  return players;
+  return attachDealtCards(players);
 }
 
 function positionsMapFrom(
@@ -104,6 +112,11 @@ export function useSnakesGame(params: {
   const [localPhase, setLocalPhase] = useState<SnakesPhase>('playing');
   const [localTurnIndex, setLocalTurnIndex] = useState(0);
   const [localBonusUsed, setLocalBonusUsed] = useState(false);
+  const [localActiveTurnBuff, setLocalActiveTurnBuff] =
+    useState<SnakesActiveTurnBuff>(null);
+  const [localCardUsedThisTurn, setLocalCardUsedThisTurn] = useState(false);
+  const [localSwappedTurnsLeft, setLocalSwappedTurnsLeft] = useState(0);
+  const [swappedBoardTotalTurns, setSwappedBoardTotalTurns] = useState(0);
   const [localWinnerId, setLocalWinnerId] = useState<string | null>(null);
   const [localRankings, setLocalRankings] = useState<SnakesRankingEntry[]>([]);
   const [localEndsAt, setLocalEndsAt] = useState<number | null>(null);
@@ -131,17 +144,37 @@ export function useSnakesGame(params: {
   const [rollNonce, setRollNonce] = useState(0);
   const [isAnimating, setIsAnimating] = useState(false);
   const [kickedIds, setKickedIds] = useState<string[]>([]);
+  const [jumpingIds, setJumpingIds] = useState<string[]>([]);
   const [highlightedSquare, setHighlightedSquare] = useState<number | null>(null);
+  const [boardQuakeNonce, setBoardQuakeNonce] = useState(0);
+  const [activeCardFx, setActiveCardFx] = useState<{
+    event: SnakesCardEvent;
+    nonce: number;
+    actorPos: number;
+    targetPos: number | null;
+    exiting?: boolean;
+  } | null>(null);
   const [toast, setToast] = useState<SnakesToastState | null>(null);
 
   const clientRef = useRef<SnakesRoomClient | null>(null);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cardFxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cardFxExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const glideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastNonceRef = useRef(0);
+  const cardFxNonceRef = useRef(0);
   const rollIdRef = useRef(0);
+  const cardEventIdRef = useRef(0);
   const lastPlayedRollIdRef = useRef(0);
+  const lastPlayedCardEventIdRef = useRef(0);
+  const displayPositionsRef = useRef<Record<string, number>>({});
   const botTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const animTokenRef = useRef(0);
+
+  useEffect(() => {
+    displayPositionsRef.current = displayPositions;
+  }, [displayPositions]);
 
   const clearTimers = useCallback(() => {
     for (const t of timersRef.current) clearTimeout(t);
@@ -158,7 +191,7 @@ export function useSnakesGame(params: {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {
       setToast((prev) => (prev?.nonce === nonce ? null : prev));
-    }, 2800);
+    }, 3400);
   }, []);
 
   useEffect(() => {
@@ -167,6 +200,9 @@ export function useSnakesGame(params: {
     return () => {
       clearTimers();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (cardFxTimerRef.current) clearTimeout(cardFxTimerRef.current);
+      if (cardFxExitTimerRef.current) clearTimeout(cardFxExitTimerRef.current);
+      if (glideTimerRef.current) clearTimeout(glideTimerRef.current);
       client.dispose();
       clientRef.current = null;
     };
@@ -176,6 +212,57 @@ export function useSnakesGame(params: {
     const t = setTimeout(fn, ms);
     timersRef.current.push(t);
   }, []);
+
+  const applyCardVisualEffect = useCallback(
+    (
+      event: SnakesCardEvent,
+      updatedPlayers: SnakesPlayerState[],
+      previousPositions?: Record<string, number>,
+    ) => {
+      showToast(event.summary);
+      if (event.cardId === 'board_quake') {
+        setBoardQuakeNonce((n) => n + 1);
+      }
+      if (event.cardId === 'swap_snakes_ladders' && event.swappedTurnsLeft) {
+        setSwappedBoardTotalTurns(event.swappedTurnsLeft);
+      }
+
+      const actorPos =
+        previousPositions?.[event.actorId] ??
+        updatedPlayers.find((p) => p.id === event.actorId)?.position ??
+        1;
+      const targetPos = event.targetId
+        ? (previousPositions?.[event.targetId] ??
+          updatedPlayers.find((p) => p.id === event.targetId)?.position ??
+          null)
+        : null;
+
+      const nonce = ++cardFxNonceRef.current;
+      setActiveCardFx({ event, nonce, actorPos, targetPos, exiting: false });
+      if (cardFxTimerRef.current) clearTimeout(cardFxTimerRef.current);
+      if (cardFxExitTimerRef.current) clearTimeout(cardFxExitTimerRef.current);
+      cardFxTimerRef.current = setTimeout(() => {
+        setActiveCardFx((prev) =>
+          prev?.nonce === nonce ? { ...prev, exiting: true } : prev,
+        );
+        cardFxExitTimerRef.current = setTimeout(() => {
+          setActiveCardFx((prev) => (prev?.nonce === nonce ? null : prev));
+        }, 200);
+      }, 1700);
+
+      if (event.newPositions) {
+        const movedIds = Object.keys(event.newPositions);
+        if (glideTimerRef.current) clearTimeout(glideTimerRef.current);
+        setJumpingIds(movedIds);
+        setDisplayPositions(positionsMapFrom(updatedPlayers));
+        setHighlightedSquare(null);
+        glideTimerRef.current = setTimeout(() => {
+          setJumpingIds((prev) => prev.filter((id) => !movedIds.includes(id)));
+        }, isReducedMotion() ? 100 : 460);
+      }
+    },
+    [showToast],
+  );
 
   const animateMoveEvent = useCallback(
     (
@@ -195,6 +282,9 @@ export function useSnakesGame(params: {
         setDisplayPositions(positionsMapFrom(finalPlayers));
         setHighlightedSquare(event.finalPos);
         setIsAnimating(false);
+        if (event.skippedPlayers && event.skippedPlayers.length > 0) {
+          showToast(`${event.skippedPlayers.join(', ')} dilewati (Beku).`);
+        }
         if (event.won && winnerId) {
           const rankings = computeRankings(finalPlayers, winnerId);
           const loserId = rankings[rankings.length - 1]?.playerId;
@@ -209,8 +299,26 @@ export function useSnakesGame(params: {
       }
 
       setIsAnimating(true);
-      const diceDelay = 620;
-      const stepMs = 145;
+      const diceDelay = 700;
+      const stepMs = event.path.length > 6 ? 165 : 215;
+
+      if (event.movedBackward) {
+        schedule(() => {
+          if (animTokenRef.current !== token) return;
+          showToast(
+            event.path.length === 0
+              ? `${event.actorName} sudah mentok di petak 1.`
+              : `${event.actorName} berjalan mundur ${event.path.length} petak.`,
+          );
+        }, diceDelay - 140);
+      } else if (event.buffApplied === 'double_dice') {
+        schedule(() => {
+          if (animTokenRef.current !== token) return;
+          showToast(
+            `Dadu Ganda: ${event.dice} × 2 = ${event.effectiveSteps ?? event.dice * 2} langkah.`,
+          );
+        }, diceDelay - 140);
+      }
 
       event.path.forEach((sq, idx) => {
         schedule(() => {
@@ -226,13 +334,25 @@ export function useSnakesGame(params: {
         schedule(() => {
           if (animTokenRef.current !== token) return;
           showToast('Lewat 100! Memantul mundur.');
-        }, cursor - 80);
+        }, cursor - 90);
+        cursor += 120;
+      }
+
+      if (event.shieldBlockedSnake) {
+        schedule(() => {
+          if (animTokenRef.current !== token) return;
+          showToast(`Perisai ${event.actorName} menahan gigitan ular.`);
+        }, cursor + 150);
+        cursor += 420;
       }
 
       if (event.jump) {
         const jumpInfo = event.jump;
         schedule(() => {
           if (animTokenRef.current !== token) return;
+          setJumpingIds((prev) =>
+            prev.includes(event.actorId) ? prev : [...prev, event.actorId],
+          );
           setDisplayPositions((prev) => ({
             ...prev,
             [event.actorId]: jumpInfo.to,
@@ -243,8 +363,17 @@ export function useSnakesGame(params: {
               ? `Naik tangga! ${jumpInfo.from} ke ${jumpInfo.to}`
               : `Kena ular! Turun dari ${jumpInfo.from} ke ${jumpInfo.to}`,
           );
-        }, cursor + 160);
-        cursor += 460;
+        }, cursor + 210);
+        cursor += 210 + 520;
+      }
+
+      if (event.shieldBlockedKicks && event.shieldBlockedKicks.length > 0) {
+        const shieldNames = event.shieldBlockedKicks.join(', ');
+        schedule(() => {
+          if (animTokenRef.current !== token) return;
+          showToast(`Perisai ${shieldNames} menahan tendangan.`);
+        }, cursor + 140);
+        cursor += 400;
       }
 
       if (event.kicked.length > 0) {
@@ -258,9 +387,9 @@ export function useSnakesGame(params: {
             for (const id of ids) next[id] = SNAKES_SAFE_SQUARE;
             return next;
           });
-          showToast(`💥 ${names} ditendang balik ke petak 1!`);
-        }, cursor + 120);
-        cursor += 420;
+          showToast(`${names} ditendang balik ke petak 1!`);
+        }, cursor + 180);
+        cursor += 180 + 490;
       }
 
       schedule(() => {
@@ -268,8 +397,11 @@ export function useSnakesGame(params: {
         setDisplayPositions(positionsMapFrom(finalPlayers));
         setIsAnimating(false);
         setKickedIds([]);
+        setJumpingIds([]);
 
-        if (event.extraTurn && !event.won) {
+        if (event.skippedPlayers && event.skippedPlayers.length > 0) {
+          showToast(`${event.skippedPlayers.join(', ')} dilewati (Beku).`);
+        } else if (event.extraTurn && !event.won) {
           showToast(`Dapat 6! ${event.actorName} jalan 1× lagi.`);
         }
 
@@ -283,7 +415,7 @@ export function useSnakesGame(params: {
             loserCardId: loserId ? `snakes-card-${loserId}` : undefined,
           });
         }
-      }, cursor + 140);
+      }, cursor + 220);
     },
     [playerId, schedule, showToast],
   );
@@ -298,6 +430,15 @@ export function useSnakesGame(params: {
       setLocalPhase('playing');
       setLocalTurnIndex(0);
       setLocalBonusUsed(false);
+      setLocalActiveTurnBuff(null);
+      setLocalCardUsedThisTurn(false);
+      setLocalSwappedTurnsLeft(0);
+      setSwappedBoardTotalTurns(0);
+      setActiveCardFx(null);
+      if (cardFxTimerRef.current) clearTimeout(cardFxTimerRef.current);
+      if (cardFxExitTimerRef.current) clearTimeout(cardFxExitTimerRef.current);
+      if (glideTimerRef.current) clearTimeout(glideTimerRef.current);
+      setJumpingIds([]);
       setLocalWinnerId(null);
       setLocalRankings([]);
       setLocalEndsAt(null);
@@ -310,6 +451,7 @@ export function useSnakesGame(params: {
       setKickedIds([]);
       setIsAnimating(false);
       lastPlayedRollIdRef.current = 0;
+      lastPlayedCardEventIdRef.current = 0;
     },
     [clearTimers, nickname, playerId],
   );
@@ -350,12 +492,59 @@ export function useSnakesGame(params: {
     [mode, resetLocalSession],
   );
 
+  const executeLocalCard = useCallback(
+    (cardId: SnakesCardId, targetPlayerId?: string | null): boolean => {
+      if (localPhase !== 'playing' || isAnimating) return false;
+      if (localEndsAt === null) {
+        setLocalEndsAt(Date.now() + SNAKES_MATCH_DURATION_MS);
+      }
+      const nextEventId = ++cardEventIdRef.current;
+      const result = applyPowerCard({
+        players: localPlayers,
+        turnIndex: localTurnIndex,
+        cardId,
+        targetPlayerId: targetPlayerId ?? null,
+        activeTurnBuff: localActiveTurnBuff,
+        cardUsedThisTurn: localCardUsedThisTurn,
+        bonusRollUsed: localBonusUsed,
+        swappedBoardTurnsLeft: localSwappedTurnsLeft,
+        eventId: nextEventId,
+      });
+
+      if (!result.ok) {
+        showToast(result.reason);
+        return false;
+      }
+
+      const previousPositions = positionsMapFrom(localPlayers);
+      setLocalPlayers(result.players);
+      setLocalActiveTurnBuff(result.activeTurnBuff);
+      setLocalCardUsedThisTurn(true);
+      setLocalSwappedTurnsLeft(result.swappedBoardTurnsLeft);
+      applyCardVisualEffect(result.event, result.players, previousPositions);
+      return true;
+    },
+    [
+      applyCardVisualEffect,
+      isAnimating,
+      localActiveTurnBuff,
+      localBonusUsed,
+      localCardUsedThisTurn,
+      localEndsAt,
+      localPhase,
+      localPlayers,
+      localSwappedTurnsLeft,
+      localTurnIndex,
+      showToast,
+    ],
+  );
+
   const executeLocalTurn = useCallback(() => {
     if (localPhase !== 'playing' || isAnimating) return;
     if (localEndsAt === null) {
       setLocalEndsAt(Date.now() + SNAKES_MATCH_DURATION_MS);
     }
-    const dice = rollFairDice();
+    const dice = rollDiceWithBuff(localActiveTurnBuff);
     const nextRollId = ++rollIdRef.current;
     const result = resolveSnakesTurn({
       players: localPlayers,
@@ -363,11 +552,16 @@ export function useSnakesGame(params: {
       dice,
       bonusRollUsed: localBonusUsed,
       rollId: nextRollId,
+      activeTurnBuff: localActiveTurnBuff,
+      swappedBoardTurnsLeft: localSwappedTurnsLeft,
     });
 
     setLocalPlayers(result.players);
     setLocalTurnIndex(result.nextTurnIndex);
     setLocalBonusUsed(result.nextBonusRollUsed);
+    setLocalActiveTurnBuff(result.nextActiveTurnBuff);
+    setLocalCardUsedThisTurn(result.nextCardUsedThisTurn);
+    setLocalSwappedTurnsLeft(result.nextSwappedBoardTurnsLeft);
     if (result.winnerId) {
       setLocalPhase('gameover');
       setLocalWinnerId(result.winnerId);
@@ -384,23 +578,47 @@ export function useSnakesGame(params: {
   }, [
     animateMoveEvent,
     isAnimating,
+    localActiveTurnBuff,
     localBonusUsed,
     localEndsAt,
     localPhase,
     localPlayers,
+    localSwappedTurnsLeft,
     localTurnIndex,
     mode,
   ]);
 
-  // Bot auto-turn scheduler
+  // Bot auto-turn scheduler (plays Power-Up Card first if useful, then rolls dice)
+  const isTimeUp = secondsLeft <= 0;
   useEffect(() => {
-    if (mode !== 'bot' || localPhase !== 'playing' || isAnimating || secondsLeft <= 0) return;
+    if (mode !== 'bot' || localPhase !== 'playing' || isAnimating || isTimeUp) return;
     const current = localPlayers[localTurnIndex];
     if (!current || !current.isBot) return;
 
+    const botCardDecision = chooseBotCardAction({
+      players: localPlayers,
+      turnIndex: localTurnIndex,
+      cardUsedThisTurn: localCardUsedThisTurn,
+      bonusRollUsed: localBonusUsed,
+      swappedBoardTurnsLeft: localSwappedTurnsLeft,
+    });
+
+    const delayMs = isReducedMotion()
+      ? 220
+      : localCardUsedThisTurn
+        ? 880
+        : 420;
+
     botTimerRef.current = setTimeout(() => {
+      if (botCardDecision) {
+        const played = executeLocalCard(
+          botCardDecision.cardId,
+          botCardDecision.targetPlayerId,
+        );
+        if (played) return;
+      }
       executeLocalTurn();
-    }, isReducedMotion() ? 220 : 620);
+    }, delayMs);
 
     return () => {
       if (botTimerRef.current) {
@@ -408,7 +626,19 @@ export function useSnakesGame(params: {
         botTimerRef.current = null;
       }
     };
-  }, [executeLocalTurn, isAnimating, localPhase, localPlayers, localTurnIndex, mode, secondsLeft]);
+  }, [
+    executeLocalCard,
+    executeLocalTurn,
+    isAnimating,
+    isTimeUp,
+    localBonusUsed,
+    localCardUsedThisTurn,
+    localPhase,
+    localPlayers,
+    localSwappedTurnsLeft,
+    localTurnIndex,
+    mode,
+  ]);
 
   // Countdown 7-minute timer (works for Bot, Local, and Online synced via endsAt)
   const activePhaseForTimer: SnakesPhase =
@@ -424,7 +654,7 @@ export function useSnakesGame(params: {
 
       if (remaining > 0 && remaining <= 60 && !warnedOneMinRef.current) {
         warnedOneMinRef.current = true;
-        showToast('⏰ 1 menit terakhir! Kejar petak tertinggi!');
+        showToast('1 menit terakhir! Kejar petak tertinggi.');
       }
 
       if (remaining === 0 && !isAnimating && !timeoutHandledRef.current) {
@@ -463,10 +693,32 @@ export function useSnakesGame(params: {
       },
       onRoomUpdate: (snapshot) => {
         setOnlineRoom(snapshot);
-        if (snapshot.phase === 'lobby' || !snapshot.lastEvent) {
+        if (snapshot.phase === 'lobby') {
           lastPlayedRollIdRef.current = 0;
+          lastPlayedCardEventIdRef.current = 0;
           setDisplayPositions(positionsMapFrom(snapshot.players));
           setHighlightedSquare(null);
+          setIsAnimating(false);
+          return;
+        }
+        if (
+          snapshot.lastCardEvent &&
+          snapshot.lastCardEvent.eventId > lastPlayedCardEventIdRef.current
+        ) {
+          lastPlayedCardEventIdRef.current = snapshot.lastCardEvent.eventId;
+          applyCardVisualEffect(
+            snapshot.lastCardEvent,
+            snapshot.players,
+            displayPositionsRef.current,
+          );
+        }
+        if (!snapshot.lastEvent) {
+          lastPlayedRollIdRef.current = 0;
+          if (!snapshot.lastCardEvent) {
+            lastPlayedCardEventIdRef.current = 0;
+            setDisplayPositions(positionsMapFrom(snapshot.players));
+            setHighlightedSquare(null);
+          }
           setIsAnimating(false);
           if (snapshot.phase === 'playing') {
             warnedOneMinRef.current = false;
@@ -503,7 +755,7 @@ export function useSnakesGame(params: {
       },
       onToast: showToast,
     }),
-    [animateMoveEvent, showToast],
+    [animateMoveEvent, applyCardVisualEffect, playerId, showToast],
   );
 
   const createOnlineRoom = useCallback(
@@ -533,6 +785,20 @@ export function useSnakesGame(params: {
     resetWinFx();
     await clientRef.current?.startGame();
   }, []);
+
+  const playCard = useCallback(
+    (cardId: SnakesCardId, targetPlayerId?: string | null) => {
+      if (isAnimating) return;
+      if (mode === 'online') {
+        void clientRef.current?.playCard(cardId, targetPlayerId);
+        return;
+      }
+      const current = localPlayers[localTurnIndex];
+      if (mode === 'bot' && current?.isBot) return;
+      executeLocalCard(cardId, targetPlayerId);
+    },
+    [executeLocalCard, isAnimating, localPlayers, localTurnIndex, mode],
+  );
 
   const rollDice = useCallback(() => {
     if (isAnimating) return;
@@ -578,6 +844,26 @@ export function useSnakesGame(params: {
     mode === 'online' ? (onlineRoom?.endReason ?? null) : localEndReason;
   const badges =
     phase === 'gameover' ? computeRoundBadges(players, winnerId, endReason) : [];
+  const bonusRollUsed =
+    mode === 'online' ? Boolean(onlineRoom?.bonusRollUsed) : localBonusUsed;
+  const activeTurnBuff: SnakesActiveTurnBuff =
+    mode === 'online'
+      ? (onlineRoom?.activeTurnBuff ?? null)
+      : localActiveTurnBuff;
+  const cardUsedThisTurn =
+    mode === 'online'
+      ? Boolean(onlineRoom?.cardUsedThisTurn)
+      : localCardUsedThisTurn;
+  const swappedBoardTurnsLeft =
+    mode === 'online'
+      ? (onlineRoom?.swappedBoardTurnsLeft ?? 0)
+      : localSwappedTurnsLeft;
+  const isBoardSwapped = swappedBoardTurnsLeft > 0;
+  const swappedBoardMaxTurns = Math.max(
+    swappedBoardTotalTurns,
+    swappedBoardTurnsLeft,
+    players.filter((p) => p.connected).length || 1,
+  );
   const isHost =
     mode === 'online' ? onlineRoom?.hostId === playerId : true;
   const canRoll =
@@ -588,6 +874,11 @@ export function useSnakesGame(params: {
     (mode === 'local' ||
       (mode === 'bot' && !currentTurnPlayer?.isBot) ||
       (mode === 'online' && currentTurnPlayer?.id === playerId));
+  const canUseCard = canRoll && !cardUsedThisTurn && !bonusRollUsed;
+  const myCards =
+    mode === 'local'
+      ? (currentTurnPlayer?.cards ?? [])
+      : (players.find((p) => p.id === playerId)?.cards ?? []);
 
   return {
     mode,
@@ -607,11 +898,22 @@ export function useSnakesGame(params: {
     secondsLeft,
     isHost,
     canRoll,
+    canUseCard,
+    bonusRollUsed,
+    activeTurnBuff,
+    cardUsedThisTurn,
+    swappedBoardTurnsLeft,
+    swappedBoardMaxTurns,
+    isBoardSwapped,
+    boardQuakeNonce,
+    activeCardFx,
+    myCards,
     displayPositions,
     diceValue,
     rollNonce,
     isAnimating,
     kickedIds,
+    jumpingIds,
     highlightedSquare,
     toast,
     onlineRoom,
@@ -621,6 +923,7 @@ export function useSnakesGame(params: {
     joinOnlineRoom,
     startOnlineGame,
     leaveOnlineRoom,
+    playCard,
     rollDice,
     resetGame,
   };
