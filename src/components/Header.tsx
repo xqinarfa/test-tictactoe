@@ -47,10 +47,10 @@ export function Header({
 
       <div className="min-w-0 text-center">
         <h1
-          className="text-xl sm:text-2xl lg:text-[26px] font-extrabold tracking-[-0.03em] leading-tight truncate"
+          className="text-base sm:text-2xl lg:text-[26px] font-extrabold tracking-[-0.03em] leading-tight truncate"
           style={{ color: 'var(--ink)' }}
         >
-          Game Gabut CCMUK
+          Game Gabut SiSieM Jekate
         </h1>
       </div>
 
