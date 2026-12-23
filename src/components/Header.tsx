@@ -1,12 +1,16 @@
 interface HeaderProps {
   isDark: boolean;
   onToggleTheme: () => void;
+  snowEnabled: boolean;
+  onToggleSnow: () => void;
   onOpenLeaderboard: () => void;
 }
 
 export function Header({
   isDark,
   onToggleTheme,
+  snowEnabled,
+  onToggleSnow,
   onOpenLeaderboard,
 }: HeaderProps) {
   return (
@@ -54,53 +58,87 @@ export function Header({
         </h1>
       </div>
 
-      <button
-        id="theme-toggle-btn"
-        type="button"
-        onClick={onToggleTheme}
-        aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-        aria-pressed={isDark}
-        title={isDark ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
-        className="desk-card btn-ghost-hover relative inline-flex items-center justify-center w-11 h-11 rounded-2xl shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
-        style={{ color: isDark ? 'var(--amber)' : 'var(--ink-muted)' }}
-      >
-        <svg
-          className={`theme-icon w-5 h-5 ${
-            isDark ? 'theme-icon-active' : 'theme-icon-inactive'
-          }`}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          id="snow-toggle-btn"
+          type="button"
+          onClick={onToggleSnow}
+          aria-label={snowEnabled ? 'Matikan efek salju' : 'Nyalakan efek salju'}
+          aria-pressed={snowEnabled}
+          title={snowEnabled ? 'Matikan Efek Salju' : 'Nyalakan Efek Salju'}
+          className="desk-card btn-ghost-hover inline-flex items-center justify-center w-11 h-11 rounded-2xl shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)] transition-colors"
+          style={{
+            color: snowEnabled ? 'var(--x)' : 'var(--ink-faint)',
+            opacity: snowEnabled ? 1 : 0.72,
+          }}
         >
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2" />
-          <path d="M12 20v2" />
-          <path d="m4.93 4.93 1.41 1.41" />
-          <path d="m17.66 17.66 1.41 1.41" />
-          <path d="M2 12h2" />
-          <path d="M20 12h2" />
-          <path d="m6.34 17.66-1.41 1.41" />
-          <path d="m19.07 4.93-1.41 1.41" />
-        </svg>
-        <svg
-          className={`theme-icon w-5 h-5 ${
-            !isDark ? 'theme-icon-active' : 'theme-icon-inactive'
-          }`}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
+          <svg
+            className="w-5 h-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="2" y1="12" x2="22" y2="12" />
+            <line x1="12" y1="2" x2="12" y2="22" />
+            <path d="m20 16-4-4 4-4" />
+            <path d="m4 8 4 4-4 4" />
+            <path d="m16 4-4 4-4-4" />
+            <path d="m8 20 4-4 4 4" />
+          </svg>
+        </button>
+
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+          aria-pressed={isDark}
+          title={isDark ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+          className="desk-card btn-ghost-hover relative inline-flex items-center justify-center w-11 h-11 rounded-2xl shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--x)]"
+          style={{ color: isDark ? 'var(--amber)' : 'var(--ink-muted)' }}
         >
-          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-        </svg>
-      </button>
+          <svg
+            className={`theme-icon w-5 h-5 ${
+              isDark ? 'theme-icon-active' : 'theme-icon-inactive'
+            }`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2" />
+            <path d="M12 20v2" />
+            <path d="m4.93 4.93 1.41 1.41" />
+            <path d="m17.66 17.66 1.41 1.41" />
+            <path d="M2 12h2" />
+            <path d="M20 12h2" />
+            <path d="m6.34 17.66-1.41 1.41" />
+            <path d="m19.07 4.93-1.41 1.41" />
+          </svg>
+          <svg
+            className={`theme-icon w-5 h-5 ${
+              !isDark ? 'theme-icon-active' : 'theme-icon-inactive'
+            }`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+        </button>
+      </div>
     </header>
   );
 }

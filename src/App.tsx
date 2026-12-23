@@ -13,16 +13,19 @@ import { ModeSelector } from './components/ModeSelector';
 import { OnlinePanel } from './components/OnlinePanel';
 import { ScoreBoard } from './components/ScoreBoard';
 import { SnakesGame } from './components/SnakesGame';
+import { SnowOverlay } from './components/SnowOverlay';
 import { StatusBar, type PhaseTone } from './components/StatusBar';
 import { MAX_PIECES_PER_PLAYER, countPieces } from './engine/rules';
 import { useAbcGame } from './hooks/useAbcGame';
 import { useGame } from './hooks/useGame';
 import { useSnakesGame } from './hooks/useSnakesGame';
+import { useSnow } from './hooks/useSnow';
 import { useTheme } from './hooks/useTheme';
 import type { ActiveGame } from './types/game';
 
 export function App() {
   const { isDark, toggleTheme } = useTheme();
+  const { snowEnabled, toggleSnow } = useSnow();
   const game = useGame();
   const [activeGame, setActiveGame] = useState<ActiveGame>('tictactoe');
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
@@ -173,7 +176,8 @@ export function App() {
     game.aiDifficulty === 'gm';
 
   return (
-    <div className="min-h-screen w-full px-4 py-4 sm:px-6 sm:py-5 lg:py-6 flex flex-col items-center justify-center">
+    <div className="relative min-h-screen w-full px-4 py-4 sm:px-6 sm:py-5 lg:py-6 flex flex-col items-center justify-center">
+      <SnowOverlay enabled={snowEnabled} isDark={isDark} />
       <FxOverlay />
       <LeaderboardModal
         isOpen={isLeaderboardOpen}
@@ -188,13 +192,15 @@ export function App() {
       />
 
       <div
-        className={`w-full max-w-md flex flex-col gap-4 lg:gap-4 ${
+        className={`relative z-10 w-full max-w-md flex flex-col gap-4 lg:gap-4 ${
           activeGame === 'snakes' ? 'lg:max-w-[1360px]' : 'lg:max-w-[920px]'
         }`}
       >
         <Header
           isDark={isDark}
           onToggleTheme={toggleTheme}
+          snowEnabled={snowEnabled}
+          onToggleSnow={toggleSnow}
           onOpenLeaderboard={handleOpenLeaderboard}
         />
 
