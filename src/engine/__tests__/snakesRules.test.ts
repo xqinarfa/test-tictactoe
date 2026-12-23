@@ -31,6 +31,37 @@ function makePlayer(
 }
 
 describe('Snakes & Ladders Rules', () => {
+  it('rejects a turn without players before reading the actor', () => {
+    expect(() => resolveSnakesTurn({
+      players: [], turnIndex: 0, dice: 2, bonusRollUsed: false, rollId: 1,
+    })).toThrow(RangeError);
+  });
+
+  it('keeps the shield for a bonus roll but expires it after a frozen opponent is skipped', () => {
+    const bonus = resolveSnakesTurn({
+      players: [
+        { ...makePlayer('A', 1), shielded: true },
+        { ...makePlayer('B', 40), frozenTurns: 1 },
+      ],
+      turnIndex: 0, dice: 6, bonusRollUsed: false, rollId: 1,
+    });
+    expect(bonus.players[0].shielded).toBe(true);
+    const next = resolveSnakesTurn({
+      players: bonus.players, turnIndex: 0, dice: 2, bonusRollUsed: true, rollId: 2,
+    });
+    expect(next.event.skippedPlayers).toEqual(['B']);
+    expect(next.nextTurnIndex).toBe(0);
+    expect(next.players[0].shielded).toBe(false);
+  });
+
+  it('keeps disconnected players ranked but ineligible to win on timeout', () => {
+    const offline = { ...makePlayer('B', 90), connected: false };
+    const result = resolveTimeoutWinner([makePlayer('A', 50), offline, makePlayer('C', 60)]);
+    expect(result.winnerId).toBe('C');
+    expect(result.rankings.map(p => p.playerId)).toEqual(['C', 'B', 'A']);
+    expect(resolveTimeoutWinner([offline]).winnerId).toBeNull();
+  });
+
   it('has a valid curated map with distinct endpoints and no 1/100 starts', () => {
     const used = new Set<number>();
 

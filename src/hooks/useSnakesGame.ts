@@ -540,7 +540,7 @@ export function useSnakesGame(params: {
   );
 
   const executeLocalTurn = useCallback(() => {
-    if (localPhase !== 'playing' || isAnimating) return;
+    if (localPhase !== 'playing' || isAnimating || localPlayers.length === 0) return;
     if (localEndsAt === null) {
       setLocalEndsAt(Date.now() + SNAKES_MATCH_DURATION_MS);
     }

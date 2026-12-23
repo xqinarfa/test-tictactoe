@@ -9,11 +9,13 @@ import {
   type Unsubscribe,
 } from 'firebase/database';
 import {
+  SNAKES_CARD_IDS,
   applyPowerCard,
   attachDealtCards,
   rollDiceWithBuff,
 } from '../engine/snakesCards';
 import {
+  SNAKES_BOARD_SIZE,
   SNAKES_MATCH_DURATION_MS,
   SNAKES_MAX_PLAYERS,
   SNAKES_MIN_PLAYERS,
@@ -103,7 +105,12 @@ function normalizePlayers(
           ? p.color
           : SNAKES_PLAYER_COLORS[idx % SNAKES_PLAYER_COLORS.length],
       position:
-        typeof p?.position === 'number' && p.position >= 1 ? p.position : 1,
+        typeof p?.position === 'number' &&
+        Number.isInteger(p.position) &&
+        p.position >= SNAKES_SAFE_SQUARE &&
+        p.position <= SNAKES_BOARD_SIZE
+          ? p.position
+          : SNAKES_SAFE_SQUARE,
       isBot: Boolean(p?.isBot),
       connected: p?.connected !== false,
       joinedAt: typeof p?.joinedAt === 'number' ? p.joinedAt : idx,
@@ -112,7 +119,7 @@ function normalizePlayers(
       snakesCount: typeof p?.snakesCount === 'number' ? p.snakesCount : 0,
       cards: Array.isArray(p?.cards)
         ? p.cards
-            .filter((c) => c && typeof c.id === 'string')
+            .filter((c) => c && SNAKES_CARD_IDS.includes(c.id))
             .map((c) => ({ id: c.id, used: Boolean(c.used) }))
         : [],
       shielded: Boolean(p?.shielded),
@@ -129,7 +136,7 @@ function normalizeLastCardEvent(
     !raw ||
     typeof raw.eventId !== 'number' ||
     typeof raw.actorId !== 'string' ||
-    typeof raw.cardId !== 'string'
+    !raw.cardId || !SNAKES_CARD_IDS.includes(raw.cardId)
   ) {
     return null;
   }
@@ -203,7 +210,7 @@ function normalizeLastEvent(
   };
 }
 
-function normalizeRoom(
+export function normalizeRoom(
   code: string,
   raw: RawSnakesRoom,
 ): SnakesRoomSnapshot {

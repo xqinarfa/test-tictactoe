@@ -204,10 +204,12 @@ export function resolveTimeoutWinner(players: readonly SnakesPlayerState[]): {
   winnerId: string | null;
   rankings: SnakesRankingEntry[];
 } {
-  const rankings = computeRankings(players, null);
+  const connected = players.filter((p) => p.connected);
+  const rankings = computeRankings(connected);
+  const winnerId = rankings[0]?.playerId ?? null;
   return {
-    winnerId: rankings[0]?.playerId ?? null,
-    rankings,
+    winnerId,
+    rankings: connected.length === players.length ? rankings : computeRankings(players, winnerId),
   };
 }
 
@@ -305,6 +307,9 @@ export function resolveSnakesTurn(params: {
     swappedBoardTurnsLeft = 0,
   } = params;
 
+  if (players.length === 0) {
+    throw new RangeError('Cannot resolve a turn without players');
+  }
   const safeIndex = Math.max(0, Math.min(players.length - 1, turnIndex));
   const actor = players[safeIndex];
   const fromPos = actor.position;
@@ -405,7 +410,7 @@ export function resolveSnakesTurn(params: {
     }
 
     // Expire previous unused shield when the protected player's next turn starts
-    if (nextTurnIndex !== safeIndex && nextPlayers[nextTurnIndex]?.shielded) {
+    if (nextPlayers[nextTurnIndex]?.shielded) {
       nextPlayers = nextPlayers.map((p, idx) =>
         idx === nextTurnIndex ? { ...p, shielded: false } : p,
       );
